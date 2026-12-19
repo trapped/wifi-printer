@@ -3,6 +3,9 @@
 set -euo pipefail
 mkdir /output
 printf 'hostname: lab-printer\nwifi: {country: GB, ssid: TestPi, password: test-only-123}\nprinter: {sleep_minutes: 4}\n' | bash pi/image.sh
+# QEMU requires a power-of-two SD capacity. Grow this disposable file
+# sparsely so first boot has to expand the real root partition and ext4.
+truncate -s 32G /output/m2026.img
 cd "$(mktemp -d)"
 fat=/output/m2026.img@@8388608
 dt=bcm2710-rpi-3-b.dtb

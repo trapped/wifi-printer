@@ -10,6 +10,8 @@ import time
 checks = [
     'test "$(hostname)" = lab-printer',
     'test "$(nmcli -g 802-11-wireless.ssid connection show printer-wifi)" = TestPi',
+    'test "$(nmcli -g 802-11-wireless-security.key-mgmt connection show printer-wifi)" = wpa-psk',
+    'grep -q "cfg80211.ieee80211_regdom=GB" /proc/cmdline',
     'test "$(nmcli radio wifi)" = enabled',
     'test "$(stat -c %a /etc/NetworkManager/system-connections/printer.nmconnection)" = 600',
     "systemctl is-active --quiet NetworkManager",
@@ -31,6 +33,8 @@ checks = [
     "cupsfilter -p /etc/cups/ppd/M2026.ppd -e -m printer/M2026 /tmp/job.txt >/tmp/job.spl 2>/tmp/log",
     'grep -aq "LANGUAGE=QPDL" /tmp/job.spl',
     'test -z "$(systemctl --failed --no-legend)"',
+    'test "$(blockdev --getsize64 /dev/mmcblk0p2)" -gt 30000000000',
+    'test "$(df -B1 --output=size / | tail -1)" -gt 29000000000',
 ]
 
 
@@ -68,6 +72,8 @@ with subprocess.Popen(
             vm.stdin.write(line.encode())
             vm.stdin.flush()
             wait_for(f"PASS_{i}".encode(), 120)
-        print("Guest boot, Wi-Fi profile, CUPS and raster rendering passed.")
+        print(
+            "Guest boot, SD expansion, Wi-Fi profile, CUPS and raster rendering passed."
+        )
     finally:
         vm.kill()
