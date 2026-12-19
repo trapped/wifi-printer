@@ -62,6 +62,17 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
 
    The Samsung uses its own mains cable. Turn on the printer, then power the Pi through **PWR IN**. Allow a few minutes on first boot for filesystem expansion and wireless association. No downloads, keyboard, hub or Mac connection are needed at the printer.
 
+### Check the first boot without using paper
+
+You can power up the Zero before the OTG adapter arrives. From a Mac on the same LAN, open the [queue](http://lab-printer.local:631/printers/M2026) and [live status](http://lab-printer.local:631/m2026.html), or run these commands from this repository.
+
+```sh
+./printer jobs --host lab-printer.local
+./printer status --host lab-printer.local --json
+```
+
+An empty job list confirms the queue answered. A fresh status reading with `connected: false` means the Zero is responding but cannot see the Samsung. Check the OTG port, cable and printer power. Once `connected` is true, check the state and toner reading. Power save is normal. If neither page opens, try the Zero's DHCP address in place of `lab-printer.local`.
+
 ## Print
 
 - **iPhone, iPad and Mac** — choose the shared printer in AirPrint. On macOS you can add it under System Settings → Printers & Scanners. A saved USB queue on the Mac points at the cable, so select the newly discovered network queue.
