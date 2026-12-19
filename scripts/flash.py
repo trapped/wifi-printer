@@ -1,16 +1,24 @@
 """Write only an explicitly selected, removable, whole microSD and read it back."""
 
 import argparse
+import fcntl
 import hashlib
 import json
+import os
 import plistlib
 import re
+import socket
+import stat
 import subprocess as sp
 import sys
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 IMAGE = Path("dist/m2026.img")
 SIZE = 4 * 1024**3
+BLOCK = 4 * 1024**2
+# <sys/disk.h> DKIOCSYNCHRONIZECACHE, _IO('d', 22)
+DKIOCSYNCHRONIZECACHE = 0x20006416
 
 
 def check_mac(path, d):
@@ -97,7 +105,7 @@ def inspect(path):
 
 def digest(stream):
     h = hashlib.sha256()
-    for block in iter(lambda: stream.read(4 * 1024**2), b""):
+    for block in iter(lambda: stream.read(BLOCK), b""):
         h.update(block)
     return h.digest()
 
@@ -106,39 +114,114 @@ def fingerprint(identity):
     return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
 
-def flash(path, expected_device=None):
+def mac_unmounted(path):
+    # A user can remount a volume while the system dialog is open.
+    records = plistlib.loads(sp.check_output(["diskutil", "list", "-plist", path]))
+    disks = records.get("AllDisksAndPartitions", [])
+    if len(disks) != 1 or disks[0].get("DeviceIdentifier") != path.removeprefix(
+        "/dev/"
+    ):
+        raise ValueError("Cannot identify the selected disk")
+    disk = disks[0]
+    if any(d.get("MountPoint") for d in [disk, *disk.get("Partitions", [])]):
+        raise ValueError("Card remounted during authorization")
+
+
+@contextmanager
+def mac_device(dev):
+    """Ask macOS to open just the selected raw device, without truncation."""
+    if sys.platform != "darwin" or not re.fullmatch("/dev/rdisk[1-9][0-9]*", dev):
+        raise ValueError("The macOS dialog requires a removable Mac disk")
+    rx, tx = socket.socketpair()
+    with rx, tx:
+        # authopen's -w includes O_TRUNC. Request only O_RDWR, then recheck
+        # the attachment after the user has completed the system dialog.
+        sp.run(
+            ["/usr/libexec/authopen", "-stdoutpipe", "-o", str(os.O_RDWR), dev],
+            stdin=sp.DEVNULL,
+            stdout=tx,
+            check=True,
+        )
+        tx.close()
+        _, handles, flags, _ = socket.recv_fds(rx, 4096, 1)
+    if len(handles) != 1 or flags & socket.MSG_CTRUNC:
+        for fd in handles:
+            os.close(fd)
+        raise ValueError("macOS did not return a single device handle")
+    fd = handles[0]
+    try:
+        os.set_inheritable(fd, False)
+        opened, current = os.fstat(fd), os.lstat(dev)
+        if (
+            not stat.S_ISCHR(opened.st_mode)
+            or not stat.S_ISCHR(current.st_mode)
+            or opened.st_rdev != current.st_rdev
+            or fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE != os.O_RDWR
+        ):
+            raise ValueError("The authorized device does not match the card")
+        with os.fdopen(fd, "r+b", buffering=0, closefd=False) as card:
+            yield card
+    finally:
+        os.close(fd)
+
+
+def flash(path, expected_device=None, mac_dialog=False):
+    mac = sys.platform == "darwin"
+    if mac_dialog and not mac:
+        raise ValueError("--mac-dialog requires macOS")
     identity = inspect(path)
     if expected_device is not None and fingerprint(identity) != expected_device:
         raise ValueError("Device changed while the image was being built")
-    if IMAGE.stat().st_size != SIZE:
-        raise ValueError("Incomplete image")
     with IMAGE.open("rb") as src:
+        image = os.fstat(src.fileno())
+        if not stat.S_ISREG(image.st_mode) or image.st_size != SIZE:
+            raise ValueError("Incomplete image")
         expected = digest(src)
-    print(f"ERASE {path}  {identity[0]}  {identity[1] / 1e9:.1f} GB")
-    if input("Confirm the microSD by typing its exact device path: ") != path:
-        raise ValueError("Cancelled")
-    sp.run(["sudo", "-v"], check=True)
-    mac = sys.platform == "darwin"
-    if mac:
-        sp.run(["diskutil", "unmountDisk", path], check=True)
-    if inspect(path) != identity:
-        raise ValueError("Device changed")
-    dev = path.replace("/dev/disk", "/dev/rdisk") if mac else path
-    dd = ["sudo", "dd", "bs=4194304"]
-    print("Writing 4 GiB…", flush=True)
-    with IMAGE.open("rb") as src:
-        sp.run(dd + ["of=" + dev], stdin=src, check=True)
-    sp.run(["sync"], check=True)
-    if mac:
-        sp.run(["diskutil", "unmountDisk", path], check=True)
-    else:
-        sp.run(["sudo", "blockdev", "--flushbufs", path], check=True)
-    print("Verifying 4 GiB…", flush=True)
-    if inspect(path) != identity:
-        raise ValueError("Device changed after writing. Do not boot this card.")
-    with sp.Popen(dd + ["if=" + dev, "count=1024"], stdout=sp.PIPE) as proc:
-        if digest(proc.stdout) != expected or proc.wait() != 0:
-            raise ValueError("Read-back failed. Do not boot this card.")
+        src.seek(0)
+        print(f"ERASE {path}  {identity[0]}  {identity[1] / 1e9:.1f} GB")
+        if input("Confirm the microSD by typing its exact device path: ") != path:
+            raise ValueError("Cancelled")
+        if not mac_dialog:
+            sp.run(["sudo", "-v"], check=True)
+        if inspect(path) != identity:
+            raise ValueError("Device changed")
+        if mac:
+            sp.run(["diskutil", "unmountDisk", path], check=True)
+        dev = path.replace("/dev/disk", "/dev/rdisk") if mac else path
+        with mac_device(dev) if mac_dialog else nullcontext() as card:
+            if inspect(path) != identity:
+                raise ValueError("Device changed during authorization")
+            if mac_dialog:
+                mac_unmounted(path)
+            current = os.fstat(src.fileno())
+            if (
+                current.st_size != image.st_size
+                or current.st_mtime_ns != image.st_mtime_ns
+                or current.st_ctime_ns != image.st_ctime_ns
+            ):
+                raise ValueError("Image changed during authorization")
+            # Keep both the image and, in dialog mode, the authorized disk
+            # open. A replacement at the same path cannot redirect the write.
+            dd = ["/bin/dd"] if mac_dialog else ["sudo", "dd"]
+            dd += [f"bs={BLOCK}", f"count={(SIZE + BLOCK - 1) // BLOCK}"]
+            print("Writing 4 GiB…", flush=True)
+            dest = [] if mac_dialog else ["of=" + dev]
+            sp.run(dd + dest, stdin=src, stdout=card, check=True)
+            sp.run(["sync"], check=True)
+            if mac_dialog:
+                fcntl.ioctl(card.fileno(), DKIOCSYNCHRONIZECACHE)
+                card.seek(0)
+            elif mac:
+                sp.run(["diskutil", "unmountDisk", path], check=True)
+            else:
+                sp.run(["sudo", "blockdev", "--flushbufs", path], check=True)
+            print("Verifying 4 GiB…", flush=True)
+            if inspect(path) != identity:
+                raise ValueError("Device changed after writing. Do not boot this card.")
+            source = [] if mac_dialog else ["if=" + dev]
+            with sp.Popen(dd + source, stdin=card, stdout=sp.PIPE) as proc:
+                if digest(proc.stdout) != expected or proc.wait() != 0:
+                    raise ValueError("Read-back failed. Do not boot this card.")
     if mac:
         if inspect(path) != identity:
             raise ValueError("Device changed during verification")
@@ -152,6 +235,7 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--identity", action="store_true")
     parser.add_argument("--expected-device")
+    parser.add_argument("--mac-dialog", action="store_true")
     args = parser.parse_args()
     try:
         if args.check:
@@ -159,6 +243,6 @@ if __name__ == "__main__":
         elif args.identity:
             print(fingerprint(inspect(args.disk)))
         else:
-            flash(args.disk, args.expected_device)
+            flash(args.disk, args.expected_device, args.mac_dialog)
     except (OSError, ValueError, sp.CalledProcessError, EOFError) as error:
         sys.exit(str(error))

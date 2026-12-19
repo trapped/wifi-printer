@@ -48,6 +48,8 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
 
    Confirm the disk by typing its exact path again. The script checks the device before and after the build, writes the 4 GiB image and verifies the entire written range by reading it back. macOS ejects the card after verification. On macOS and Linux kernels with a disk sequence number, a USB reconnect invalidates the device selection even when the path stays the same. If that happens, check the cable and select the card again. Never boot an interrupted write.
 
+   On macOS, `./printer flash /dev/diskN --mac-dialog` uses Apple's `authopen` system dialog. It asks for read and write access to the matching raw disk, such as `/dev/rdisk5` for `/dev/disk5`. It rechecks the card after approval and keeps the same device open through verification. This option needs Python 3.9 or newer. The standard command uses `sudo` in Terminal.
+
    Flashing replaces the partition table and filesystems. It leaves space beyond the image untouched until the Pi expands its filesystem. Back up every partition you need first. If macOS offers to initialize a Linux partition, dismiss the prompt. For a reader that reports fixed media, use `./printer image` and select **Use custom** in Raspberry Pi Imager. Choose `dist/m2026.img` and skip Imager customization.
 
 4. Insert the card into the Pi. Connect the Samsung's USB printer cable through a **micro-USB OTG host adapter** to the Pi port marked **USB**. Use **PWR IN** for the separate 5 V power supply. Turn on the printer, then power the Pi. Allow a few minutes on first boot for filesystem expansion and wireless association. No downloads, keyboard or Mac connection are needed at the printer.

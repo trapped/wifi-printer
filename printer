@@ -72,10 +72,12 @@ case "${1:-help}" in
     prepare) build; prepare ;;
     image) build; image ;;
     flash)
-        [[ $# == 2 ]] || { echo 'Usage: ./printer flash /dev/diskN' >&2; exit 1; }
+        if [[ $# != 2 ]] && [[ $# != 3 || $3 != --mac-dialog || $OSTYPE != darwin* ]]; then
+            echo 'Usage: ./printer flash DEVICE [--mac-dialog]' >&2; exit 1
+        fi
         device=$(python3 scripts/flash.py --identity "$2")
         build; image
-        exec python3 scripts/flash.py --expected-device "$device" "$2" ;;
+        exec python3 scripts/flash.py --expected-device "$device" "${@:2}" ;;
     boot-test)
         build; prepare
         docker build --platform linux/arm64 --target emulator -t local/m2026:emulator .
@@ -97,7 +99,7 @@ case "${1:-help}" in
 ./printer configure name=value ... [--apply]     (local USB)
 ./printer report configuration|supplies|usage [--host lab-printer.local]   (uses paper)
 ./printer icon FILE.gif | align [--card] | duplex PDF | proof
-./printer prepare | check | image | disks | flash DEVICE | test | boot-test
+./printer prepare | check | image | disks | flash DEVICE [--mac-dialog] | test | boot-test
 HELP
         ;;
 esac
