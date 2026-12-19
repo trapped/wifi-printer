@@ -4,7 +4,13 @@ set -euo pipefail
 umask 077
 cd "$(mktemp -d)"
 PYTHONPATH=/work python3 -m pi.config --write
-xz -dc /system.img.xz | { dd bs=1M count=520 iflag=fullblock status=none >boot; cat >root; }
+# Keep zero-filled blocks sparse in the build workspace. The boot test
+# stores both the partitions and assembled image on Docker's own disk.
+xz -dc /system.img.xz | {
+    dd of=boot bs=1M count=520 iflag=fullblock conv=sparse status=none
+    dd of=root bs=1M iflag=fullblock conv=sparse status=none
+}
+test "$(stat -c %s boot)" = 545259520
 test "$(stat -c %s root)" = 3749707776
 export MTOOLS_SKIP_CHECK=1
 fat="boot@@8388608"
@@ -68,5 +74,9 @@ link=/usr/share/cups/doc-root/m2026
 debugfs -w -R "symlink $link /run/m2026/public" root
 debugfs -R "stat $link" root 2>/dev/null | grep '"/run/m2026/public"' >/dev/null
 e2fsck -fn root
-cat boot root > /output/m2026.img.part
+# This is a regular file. The physical flash step still writes every byte,
+# including the zeroes represented by holes in this file.
+cat boot root | dd of=/output/m2026.img.part bs=1M iflag=fullblock conv=sparse status=none
+test "$(stat -c %s /output/m2026.img.part)" = 4294967296
+cat boot root | cmp - /output/m2026.img.part
 mv /output/m2026.img.part /output/m2026.img
