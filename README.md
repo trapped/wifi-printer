@@ -38,6 +38,8 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
    ./printer disks
    ```
 
+   For an intermittent USB-C adapter on macOS, use `./printer align --card`. It tracks a single removable USB disk of at least 4 GiB and shows its capacity, device path and any reconnects. An empty reader or a connected printer alone cannot turn the card display green. Use `./printer align --card --check` for one reading without opening a window. A steady connection for five seconds is useful for alignment. The read-back check after flashing is still essential.
+
 3. **Flashing erases the selected disk.** Replace the placeholder with your card's path, such as `/dev/disk5` on macOS or `/dev/sdb` on Linux. On Linux unmount all card partitions first.
 
    ```sh

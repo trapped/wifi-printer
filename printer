@@ -63,7 +63,7 @@ case "${1:-help}" in
     print|job|jobs) exec python3 -m driver.ipp "$@" ;;
     status|inspect|usage|settings|maintenance|configure|report|wake|button|icon|link)
         exec python3 -m driver.control "$@" ;;
-    align) exec scripts/align ;;
+    align) shift; exec scripts/align "$@" ;;
     duplex) shift; exec scripts/duplex "$@" ;;
     disks)
         if [[ $(uname) == Darwin ]]; then diskutil list external physical
@@ -96,7 +96,7 @@ case "${1:-help}" in
 ./printer status|inspect|link|usage|settings|maintenance|wake|button [--host lab-printer.local] [--json]
 ./printer configure name=value ... [--apply]     (local USB)
 ./printer report configuration|supplies|usage [--host lab-printer.local]   (uses paper)
-./printer icon FILE.gif | align | duplex PDF | proof
+./printer icon FILE.gif | align [--card] | duplex PDF | proof
 ./printer prepare | check | image | disks | flash DEVICE | test | boot-test
 HELP
         ;;
