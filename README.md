@@ -52,7 +52,15 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
 
    Flashing replaces the partition table and filesystems. It leaves space beyond the image untouched until the Pi expands its filesystem. Back up every partition you need first. If macOS offers to initialize a Linux partition, dismiss the prompt. For a reader that reports fixed media, use `./printer image` and select **Use custom** in Raspberry Pi Imager. Choose `dist/m2026.img` and skip Imager customization.
 
-4. Insert the card into the Pi. Connect the Samsung's USB printer cable through a **micro-USB OTG host adapter** to the Pi port marked **USB**. Use **PWR IN** for the separate 5 V power supply. Turn on the printer, then power the Pi. Allow a few minutes on first boot for filesystem expansion and wireless association. No downloads, keyboard or Mac connection are needed at the printer.
+4. Insert the card into the unpowered Pi. Leave the square USB-B plug in the Samsung. Plug the rectangular USB-A end of that same cable into a [micro-USB male to USB-A female OTG host adapter](https://www.raspberrypi.com/products/micro-usb-male-to-usb-a-female-cable/). Connect the adapter to the Pi's **USB** port next to mini-HDMI.
+
+   ```text
+   Pi Zero 2 W
+   USB     ─── OTG adapter ─── existing USB-A to USB-B cable ─── Samsung
+   PWR IN  ─── 5 V, 2.5 A micro-USB power supply
+   ```
+
+   The Samsung uses its own mains cable. Turn on the printer, then power the Pi through **PWR IN**. Allow a few minutes on first boot for filesystem expansion and wireless association. No downloads, keyboard, hub or Mac connection are needed at the printer.
 
 ## Print
 
