@@ -2,5 +2,5 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p .cache
-swiftc scripts/align.swift -o .cache/USB-Alignment
+swiftc scripts/alignment/*.swift -o .cache/USB-Alignment
 exec .cache/USB-Alignment "$@"

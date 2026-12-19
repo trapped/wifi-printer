@@ -9,14 +9,14 @@ guard options.isSubset(of: ["--card", "--check"]) else {
 let cardMode = options.contains("--card")
 
 // Read only the IORegistry. Never claim the interface or wake a sleeping printer.
-@Sendable func devices() -> (Bool, UInt64?) {
+@Sendable func devices() -> (Hubs, UInt64?) {
   var iterator: io_iterator_t = 0
   guard
     IOServiceGetMatchingServices(
       kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &iterator) == KERN_SUCCESS
-  else { return (false, nil) }
+  else { return (Hubs(), nil) }
   defer { IOObjectRelease(iterator) }
-  var hub = false
+  var hubs = Hubs()
   var printer: UInt64?
   while true {
     let d = IOIteratorNext(iterator)
@@ -27,14 +27,14 @@ let cardMode = options.contains("--card")
         .takeRetainedValue() as? Int
     }
     let vendor = prop("idVendor")
-    if prop("bDeviceClass") == 9 || vendor == 0x05e3 { hub = true }
+    hubs.observe(deviceClass: prop("bDeviceClass"), version: prop("bcdUSB"))
     if vendor == 0x04e8 && prop("idProduct") == 0x3321 {
       var id: UInt64 = 0
       IORegistryEntryGetRegistryEntryID(d, &id)
       printer = id
     }
   }
-  return (hub, printer)
+  return (hubs, printer)
 }
 
 // A hub can lose its USB 3 card reader while its USB 2 printer still works.
@@ -83,7 +83,8 @@ let cardMode = options.contains("--card")
 }
 
 @Sendable func target() -> (hub: Bool, id: UInt64?, detail: String) {
-  let (hub, printer) = devices()
+  let (hubs, printer) = devices()
+  let hub = hubs.detected
   if cardMode {
     let disks = usbMedia()
     if disks.count > 1 { return (true, nil, "Multiple removable USB disks detected") }
@@ -96,7 +97,7 @@ let cardMode = options.contains("--card")
     )
   }
   if let id = printer { return (hub, id, "M2026") }
-  return (hub, nil, hub ? "Waiting for the Samsung printer" : "Waiting for a USB data connection")
+  return (hub, nil, hubs.printerHint)
 }
 
 if options.contains("--check") {
@@ -173,6 +174,7 @@ MainActor.assumeIsolated {
   window.contentView!.addSubview(sound)
   var previous: UInt64?
   var lastHub = false
+  var lastHint: String?
   var stable = false
   var since = ProcessInfo.processInfo.systemUptime
   var best = 0.0
@@ -195,11 +197,12 @@ MainActor.assumeIsolated {
       chime(id != nil ? "Ping" : "Basso")
       since = now
       stable = false
-    } else if id == nil && hub != lastHub {
+    } else if id == nil, hub != lastHub || (lastHint != nil && description != lastHint) {
       chime(hub ? "Pop" : "Basso")
     }
     previous = id
     lastHub = hub
+    lastHint = description
     let seconds = id == nil ? 0 : now - since
     best = max(best, seconds)
     if seconds >= 5 && !stable {

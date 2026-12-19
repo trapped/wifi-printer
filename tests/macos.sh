@@ -13,6 +13,11 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+if xcrun --find swiftc >/dev/null 2>&1; then
+    swiftc scripts/alignment/Hubs.swift tests/AlignmentTests.swift -o "$tmp/hub-tests"
+    "$tmp/hub-tests"
+    swiftc scripts/alignment/*.swift -o "$tmp/align"
+fi
 server=$(docker run --rm --platform linux/arm64 --hostname lab-printer -d \
     -p 127.0.0.1::631 -e queue="$queue" "$tag" bash -ec '
     sed -i "s/<DefaultPrinter M2026>/<DefaultPrinter $queue>/" /etc/cups/printers.conf
