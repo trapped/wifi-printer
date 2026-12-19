@@ -1,0 +1,6 @@
+hostname: lab-printer          # The printer will appear at lab-printer.local
+wifi:
+  country: "GB"             # Two-letter regulatory country code
+  ssid: "Your 2.4 GHz network"
+  password: "replace-me"  # WPA2 Personal, 8 to 63 ASCII characters
+  hidden: false

@@ -1,0 +1,89 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+tag=local/m2026:arm64
+config=${CONFIG:-config.yaml}
+base=.cache/base.img.xz
+system=.cache/system/system.img.xz
+sha=f825dceb1d0e3429b920a51cd21fb41a20d806e1f4c13290830c320729cc9ccf
+url=https://downloads.raspberrypi.com/raspios_lite_arm64/images/raspios_lite_arm64-2026-12-18/2026-12-18-raspios-trixie-arm64-lite.img.xz
+
+build() {
+    docker build --platform linux/arm64 -t "$tag" .
+}
+run() {
+    docker run --rm --platform linux/arm64 "$@"
+}
+hash() {
+    python3 - "$1" <<'PY'
+import hashlib,sys
+h=hashlib.sha256()
+with open(sys.argv[1],'rb') as f:
+    for block in iter(lambda: f.read(4*1024*1024),b''):
+        h.update(block)
+print(h.hexdigest())
+PY
+}
+prepare() {
+    mkdir -p .cache/system
+    if [[ -f $system && -f $system.sha256 && -f $system.recipe ]] &&
+        [[ $(hash pi/base.sh) == "$(cat "$system.recipe")" && $(hash "$system") == "$(cat "$system.sha256")" ]]; then
+        return
+    fi
+    if [[ ! -f $base ]] || [[ $(hash "$base") != "$sha" ]]; then
+        curl --fail --location --retry 3 "$url" -o "$base.part"
+        [[ $(hash "$base.part") == "$sha" ]] || { echo 'Pi OS checksum mismatch' >&2; exit 1; }
+        mv "$base.part" "$base"
+    fi
+    echo 'Preparing Pi OS and CUPS in a privileged ARM64 container…'
+    run --privileged -v "$PWD/$base:/input/base.img.xz:ro" \
+        -v "$PWD/.cache/system:/output" "$tag" bash pi/base.sh
+    hash "$system" >"$system.sha256"
+    hash pi/base.sh >"$system.recipe"
+}
+validate() {
+    if [[ ! -f $config ]]; then
+        echo "Copy config.example.yaml to $config and edit the Wi-Fi settings first." >&2
+        exit 1
+    fi
+    run --network none -i "$tag" python3 pi/config.py <"$config"
+}
+image() {
+    validate
+    prepare
+    mkdir -p dist
+    chmod 700 dist
+    run --network none -i -v "$PWD/$system:/system.img.xz:ro" -v "$PWD/dist:/output" \
+        "$tag" bash pi/image.sh <"$config"
+    chmod 600 dist/m2026.img
+    echo 'Ready: dist/m2026.img (private, contains a Wi-Fi key)'
+}
+case "${1:-help}" in
+    align) exec scripts/align ;;
+    duplex) shift; exec scripts/duplex "$@" ;;
+    disks)
+        if [[ $(uname) == Darwin ]]; then diskutil list external physical
+        else lsblk -o NAME,MODEL,SIZE,RM,RO,TYPE,MOUNTPOINTS; fi ;;
+    check) build; validate ;;
+    prepare) build; prepare ;;
+    image) build; image ;;
+    flash)
+        [[ $# == 2 ]] || { echo 'Usage: ./printer flash /dev/diskN' >&2; exit 1; }
+        python3 scripts/flash.py --check "$2"
+        build; image
+        exec python3 scripts/flash.py "$2" ;;
+    boot-test)
+        build; prepare
+        docker build --platform linux/arm64 --target emulator -t local/m2026:emulator .
+        run --network none -v "$PWD/$system:/system.img.xz:ro" local/m2026:emulator bash tests/boot.sh ;;
+    test)
+        build
+        run "$tag" bash tests/run.sh
+        bash tests/lan.sh "$tag" ;;
+    proof)
+        build
+        mkdir -p dist
+        run --network none -v "$PWD/dist:/output" "$tag" bash tests/proof.sh ;;
+    *) echo 'Usage: ./printer {align|duplex PDF|test|boot-test|prepare|check|image|disks|flash DEVICE|proof}' ;;
+esac

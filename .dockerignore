@@ -1,0 +1,15 @@
+*
+!driver/
+!driver/**
+!tests/
+!tests/**
+!pi/
+!pi/**
+!scripts/
+!scripts/**
+!Cargo.*
+
+**/__pycache__
+**/*.pyc
+**/*.yaml
+**/*.yml

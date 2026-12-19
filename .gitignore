@@ -1,0 +1,12 @@
+.cache/
+target/
+dist/
+*.img
+*.img.xz
+*.yaml
+!config.example.yaml
+*.yml
+__pycache__/
+.DS_Store
+.venv/
+.ruff_cache/

@@ -1,0 +1,13 @@
+[package]
+name = "rastertom2026"
+version = "0.1.0"
+edition = "2021"
+build = "driver/build.rs"
+
+[[bin]]
+name = "rastertom2026"
+path = "driver/src/main.rs"
+
+[profile.release]
+lto = true
+strip = true

@@ -1,0 +1,43 @@
+%!PS-Adobe-3.0
+%%Title: Xpress M2026 calibration
+%%Pages: 1
+%%BoundingBox: 0 0 595 842
+%%EndComments
+%%Page: 1 1
+<< /PageSize [595 842] >> setpagedevice
+/b { /Helvetica-Bold findfont exch scalefont setfont } def
+/r { /Helvetica findfont exch scalefont setfont } def
+/t { moveto show } def
+/line { moveto lineto stroke } def
+.4 setlinewidth
+[3 3] 0 setdash 28.35 28.35 538.3 785.3 rectstroke [] 0 setdash
+9 b (SAMSUNG   /   XPRESS M2026) 52 768 t
+(A4     210 x 297 mm) 455 768 t
+1.2 setlinewidth 52 754 543 754 line
+33 b (Printer check) 52 696 t
+12 r (The dashed border should be 10 mm from each edge.) 52 666 t
+10 b (01     GRAYSCALE) 52 605 t
+0 1 10 {
+ /i exch def
+ 1 i 10 div sub setgray 52 i 45 mul add 545 40 42 rectfill
+ 0 setgray 8 r i 10 mul 4 string cvs 65 i 45 mul add 529 t
+} for
+10 b (02     TEXT) 52 468 t
+[6 8 10 12 16] {
+ /s exch def s r s 2 string cvs 52 465 s 6 mul sub t
+ (The quick brown fox jumps over the lazy dog. 0123456789) 88 465 s 6 mul sub t
+} forall
+10 b (03     LINE WEIGHT) 52 308 t
+0 1 4 {
+ /i exch def /x 52 i 100 mul add def /weight .12 2 i exp mul def
+ weight setlinewidth 0 1 9 { 6 mul x add dup 249 exch 288 line } for
+ 8 r weight 8 string cvs x 230 t ( pt) show
+} for
+10 b (04     SCALE) 52 177 t
+.6 setlinewidth 52 141 335.465 141 line
+0 1 100 { /i exch def /x 52 i 2.83465 mul add def x 141 x 141 i 10 mod 0 eq {12}{5} ifelse add line } for
+10 r (100 mm) 346 138 t
+.5 setlinewidth 52 94 543 94 line
+9 b (M2026) 52 73 t 9 r (CUPS   /   Rust   /   SPL3) 437 73 t
+showpage
+%%EOF

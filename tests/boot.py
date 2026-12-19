@@ -1,0 +1,64 @@
+"""Check the headless appliance via the emulated board's temporary serial console."""
+
+import os
+import re
+import select
+import subprocess
+import sys
+import time
+
+checks = [
+    'test "$(hostname)" = lab-printer',
+    'test "$(nmcli -g 802-11-wireless.ssid connection show printer-wifi)" = TestPi',
+    'test "$(nmcli radio wifi)" = enabled',
+    'test "$(stat -c %a /etc/NetworkManager/system-connections/printer.nmconnection)" = 600',
+    "systemctl is-active --quiet NetworkManager",
+    "systemctl is-active --quiet avahi-daemon",
+    "systemctl is-active --quiet cups",
+    "! systemctl is-active --quiet ssh",
+    "! systemctl is-active --quiet userconfig",
+    'lpstat -v M2026 | grep -q "usb://Samsung/M2020%20Series"',
+    'echo "Smoke test" >/tmp/job.txt',
+    "cupsfilter -p /etc/cups/ppd/M2026.ppd -e -m printer/M2026 /tmp/job.txt >/tmp/job.spl 2>/tmp/log",
+    'grep -aq "LANGUAGE=QPDL" /tmp/job.spl',
+    'test -z "$(systemctl --failed --no-legend)"',
+]
+
+
+def wait_for(marker, timeout):
+    end = time.monotonic() + timeout
+    log = b""
+    while time.monotonic() < end:
+        if not select.select([vm.stdout], [], [], 1)[0]:
+            continue
+        chunk = os.read(vm.stdout.fileno(), 4096)
+        if not chunk:
+            break
+        log = (log + chunk)[-8000:]
+        if marker in re.sub(rb"\x1b\[[0-9;]*m", b"", log):
+            return
+        if b"CHECK_FAILED" in log:
+            break
+    raise SystemExit(
+        f"Boot check failed waiting for {marker!r}\n" + log.decode(errors="replace")
+    )
+
+
+with subprocess.Popen(
+    sys.argv[1:],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+) as vm:
+    try:
+        print("Booting the 512 MiB ARM64 guest…", flush=True)
+        wait_for(b"Started cups.service", 300)
+        for i, check in enumerate(checks):
+            print("Checking", check, flush=True)
+            line = f"if {check}; then echo PASS_'{i}'; else echo CHECK_'FAILED'; fi\n"
+            vm.stdin.write(line.encode())
+            vm.stdin.flush()
+            wait_for(f"PASS_{i}".encode(), 120)
+        print("Guest boot, Wi-Fi profile, CUPS and raster rendering passed.")
+    finally:
+        vm.kill()

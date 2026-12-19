@@ -1,0 +1,37 @@
+"""Start with Debian's local admin and job policies. Share just printing."""
+
+import sys
+
+
+def configure(stock):
+    replacements = {
+        "Listen localhost:631": "Port 631",
+        "IdleExitTimeout 60": "IdleExitTimeout 0",
+        "MaxLogSize 0": "MaxLogSize 1048576",
+        "<Location />\n  Order allow,deny\n</Location>": "<Location />\n  Order allow,deny\n  Allow localhost\n  Allow @LOCAL\n</Location>",
+    }
+    stock = stock.replace(
+        "# Only listen for connections from the local machine.",
+        "# Permit IPP on the LAN. Keep administration local.",
+    )
+    for old, new in replacements.items():
+        if stock.count(old) != 1:
+            raise ValueError(f"Unexpected CUPS defaults around {old}")
+        stock = stock.replace(old, new)
+    return (
+        """# M2026 appliance
+BrowseDNSSDSubTypes _cups,_print,_universal
+PreserveJobFiles No
+PreserveJobHistory 3600
+MaxJobs 50
+MaxJobsPerPrinter 20
+MaxRequestSize 134217728
+FilterLimit 500
+DefaultShared Yes
+"""
+        + stock
+    )
+
+
+if __name__ == "__main__":
+    print(configure(sys.stdin.read()))

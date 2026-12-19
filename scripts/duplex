@@ -1,0 +1,38 @@
+#!/bin/bash
+# Print even backs in reverse first, then odd fronts in order. With an odd
+# page count the final front lands on the next fresh sheet in the tray.
+set -euo pipefail
+server=${PRINTER_HOST:-lab-printer.local}
+if [[ $# != 1 || ! -f $1 ]]; then
+    echo 'Usage: ./printer duplex document.pdf' >&2
+    exit 1
+fi
+file=$1
+[[ $file == /* ]] || file=$PWD/$file
+if [[ $(head -c 5 "$file") != '%PDF-' ]]; then
+    echo 'Expected a PDF document' >&2
+    exit 1
+fi
+if [[ -n $(lpstat -h "$server" -o M2026) ]]; then
+    echo 'Wait for the other print jobs to finish first.' >&2
+    exit 1
+fi
+echo 'Use plain paper. Keep other jobs out of this queue between passes.'
+print_pass() {
+    lp -h "$server" -d M2026 -o sides=one-sided -o media=A4 \
+        -o SkipBlankPages=False -o "page-set=$1" -o "outputorder=$2" "$file"
+}
+print_pass even reverse
+cat <<'INSTRUCTIONS'
+Wait for the last sheet to exit. Leave the stack in the same order.
+Reload it on top of the blank paper with the printed side down.
+Feed the top edge of the printed text first for book binding,
+or the bottom edge first for calendar binding.
+INSTRUCTIONS
+read -r -p 'Press Return when loaded, or Ctrl-C to stop. '
+jobs=$(lpstat -h "$server" -o M2026)
+if [[ -n $jobs ]]; then
+    echo 'Queue still active. Check the paper and jobs before printing odd pages.' >&2
+    exit 1
+fi
+print_pass odd normal
