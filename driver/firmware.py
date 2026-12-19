@@ -37,14 +37,17 @@ CLEANING_STATES = (
 )
 
 
-def _cleaning_routes(engine, family, state_count, event_count):
+def _state_routes(engine, family, state_count, event_count):
     """Corroborate strings with named states, callbacks and transition rows.
 
     The two reference releases have the same table layouts. Only report
     labels. These internal events are unrelated to USB request numbers.
     """
-    prefix = b"EngIH " + family.encode("ascii")
-    first = engine.find(prefix + b" Init\x00")
+    if family == "System":
+        prefix, initial = b"EngSM ", b"Warmup"
+    else:
+        prefix, initial = b"EngIH " + family.encode("ascii"), b" Init"
+    first = engine.find(prefix + initial + b"\x00")
     # The module header gives the end of the image in the engine's address
     # space. A state record's fifth word points to its name in that image.
     base = int.from_bytes(engine[12:16], "big") - len(engine)
@@ -56,19 +59,21 @@ def _cleaning_routes(engine, family, state_count, event_count):
     if engine.count(ref) != 1 or events < 0 or table + state_count * 24 > len(engine):
         return {}
     names = {}
-    cleaning = {}
+    selected = {}
     for pos in range(table, table + state_count * 24, 24):
         state, handler, _, _, pointer, _ = struct.unpack_from(">6I", engine, pos)
         name = pointer - base
         if state in names or name < 0 or not engine.startswith(prefix, name):
             return {}
         raw, nul, _ = engine[name : name + 48].partition(b"\0")
-        if not nul or not re.fullmatch(rb"EngIH [A-Za-z _()+]{3,37}", raw):
+        if not nul or not re.fullmatch(rb"Eng(?:IH|SM) [A-Za-z _()+]{3,37}", raw):
             return {}
         label = raw.decode("ascii")
-        names[state] = label.removeprefix("EngIH ").replace("_", " ")
-        if label in CLEANING_STATES and 0 <= handler - base < len(engine):
-            cleaning[state] = {"from": [], "to": []}
+        names[state] = label.split(" ", 1)[1].replace("_", " ")
+        if label in (*CLEANING_STATES, "EngSM Sleep") and 0 <= handler - base < len(
+            engine
+        ):
+            selected[state] = {"from": [], "to": []}
     for pos in range(events, table, 20):
         source, _, _, target, _ = struct.unpack_from(">5I", engine, pos)
         if source not in names:
@@ -77,13 +82,13 @@ def _cleaning_routes(engine, family, state_count, event_count):
             continue
         if target not in names:
             return {}
-        if target in cleaning:
-            cleaning[target]["from"].append(names[source])
-        if source in cleaning:
-            cleaning[source]["to"].append(names[target])
+        if target in selected:
+            selected[target]["from"].append(names[source])
+        if source in selected:
+            selected[source]["to"].append(names[target])
     return {
         names[k]: edges
-        for k, edges in cleaning.items()
+        for k, edges in selected.items()
         if edges["from"] and edges["to"]
     }
 
@@ -127,6 +132,8 @@ def _component_summary(raw):
                 hashes[name] = hashlib.sha256(profiles[start:end]).hexdigest()
 
     commands = set(re.findall(rb"eCmd[A-Za-z]{2,40}\x00", spl))
+    system = _state_routes(engine, "System", 9, 42)
+    wake = system.get("Sleep", {}).get("to", ())
     return {
         "spl_version": label(spl, rb"(SPL \d\.\d\d \d\d-\d\d-\d{4})\x00"),
         "spl_sha256": hashlib.sha256(spl).hexdigest(),
@@ -136,12 +143,13 @@ def _component_summary(raw):
         "ep_profile": label(profiles, rb" EP (V\d\.\d{1,2})\x00"),
         "fuser_profile": label(profiles, rb" FUSER (V\d\.\d{1,2})\x00"),
         "profile_sha256": hashes if len(hashes) == 6 else {},
+        "normal_wake_states": [s for s in ("Standby", "Warmup") if s in wake],
         "engine_cleaning_states": [
             s for s in CLEANING_STATES if s.encode("ascii") + b"\x00" in engine
         ],
         "cleaning_transitions": {
-            **_cleaning_routes(engine, "Warmup", 6, 7),
-            **_cleaning_routes(engine, "Image", 10, 19),
+            **_state_routes(engine, "Warmup", 6, 7),
+            **_state_routes(engine, "Image", 10, 19),
         },
     }
 

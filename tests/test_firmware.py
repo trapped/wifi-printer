@@ -271,7 +271,7 @@ class Firmware(unittest.TestCase):
         for state, pointer in enumerate(pointers, 10):
             module.extend(struct.pack(">6I", state, base + 16, 0, 0, pointer, 0))
         struct.pack_into(">I", module, 12, base + len(module))
-        routes = firmware._cleaning_routes(module, "Warmup", 3, 2)
+        routes = firmware._state_routes(module, "Warmup", 3, 2)
         self.assertEqual(
             routes,
             {"Warmup Cleaning": {"from": ["Warmup Init"], "to": ["Warmup Idle"]}},
@@ -279,9 +279,19 @@ class Firmware(unittest.TestCase):
         for offset in (12, events, events + 12, states + 16, states + 24 + 4):
             damaged = bytearray(module)
             struct.pack_into(">I", damaged, offset, 0)
-            self.assertEqual(firmware._cleaning_routes(damaged, "Warmup", 3, 2), {})
-        self.assertFalse(firmware._cleaning_routes(module, "Image", 3, 2))
-        self.assertFalse(firmware._cleaning_routes(module, "Warmup", 6, 7))
+            self.assertEqual(firmware._state_routes(damaged, "Warmup", 3, 2), {})
+        self.assertFalse(firmware._state_routes(module, "Image", 3, 2))
+        self.assertFalse(firmware._state_routes(module, "Warmup", 6, 7))
+        self.assertFalse(firmware._state_routes(module, "System", 3, 2))
+
+        # A system-level wake transition can lead straight to standby.
+        for offset, name in zip(pointers, ("Warmup", "Sleep", "Standby")):
+            data = b"EngSM " + name.encode() + b"\0"
+            module[offset - base : offset - base + len(data)] = data
+        self.assertEqual(
+            firmware._state_routes(module, "System", 3, 2),
+            {"Sleep": {"from": ["Warmup"], "to": ["Standby"]}},
+        )
 
     def test_inconsistent_cli_flags_fail_before_opening_anything(self):
         with (

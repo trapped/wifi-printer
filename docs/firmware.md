@@ -50,6 +50,8 @@ The .24 note makes firmware relevant to print quality. It does not describe a us
 
 Both releases contain **automatic cleaning stages in the imaging engine**. They have state records, handlers and transitions. The same routes appear in both builds. A route means the engine can take that path under the right conditions. It does not show how often the path runs.
 
+The separate system table has nine states and 42 transition records. Among the ordinary exits from sleep are two conditional destinations, **standby** and **warm-up**. The inspector reports them in `normal_wake_states`. A wake request alone cannot tell us whether the imaging engine took its cleaning path.
+
 | Internal stage | Can follow | Can lead to |
 | --- | --- | --- |
 | Warmup Cleaning | Warmup EP Timing | Idle or extended warm-up |
