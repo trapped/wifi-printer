@@ -86,7 +86,8 @@ case "${1:-help}" in
         build
         run --network none -v "$PWD/desk:/work/desk:ro" "$tag" python3 -B -m unittest discover -s desk/tests -v
         run "$tag" bash tests/run.sh
-        bash tests/lan.sh "$tag" ;;
+        bash tests/lan.sh "$tag"
+        bash tests/macos.sh "$tag" ;;
     proof)
         build
         mkdir -p dist

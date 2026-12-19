@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from pi.config import keyfile, parse
+from pi.cups import configure
 from scripts.flash import (
     SIZE,
     check_linux,
@@ -102,6 +103,47 @@ printer:
         for bad in ["", "[", "!!python/object:foo {}", "{}", "[]", "x" * 8200]:
             with self.assertRaises(ValueError):
                 parse(bad)
+
+
+class CupsPolicy(unittest.TestCase):
+    stock = """Listen localhost:631
+Browsing No
+BrowseLocalProtocols dnssd
+WebInterface No
+IdleExitTimeout 60
+MaxLogSize 0
+<Location />
+  Order allow,deny
+</Location>
+<Location /admin>
+  Order allow,deny
+</Location>
+"""
+
+    def test_share_even_when_pi_defaults_are_off(self):
+        config = configure(self.stock)
+        self.assertEqual(config, configure(self.stock.replace(" No", " Yes")))
+        for line in (
+            "Port 631",
+            "Browsing Yes",
+            "BrowseLocalProtocols dnssd",
+            "BrowseDNSSDSubTypes _cups,_print,_universal",
+            "WebInterface Yes",
+            "DefaultShared Yes",
+            "PreserveJobFiles No",
+        ):
+            self.assertEqual(config.splitlines().count(line), 1)
+        self.assertIn("Allow @LOCAL", config)
+        self.assertNotIn("Allow @LOCAL", config.split("<Location /admin>")[1])
+
+    def test_missing_or_conflicting_discovery_defaults(self):
+        for setting in ("Browsing", "WebInterface"):
+            for bad in (
+                self.stock.replace(setting + " No", ""),
+                self.stock + setting + " Yes\n",
+            ):
+                with self.subTest(setting=setting), self.assertRaises(ValueError):
+                    configure(bad)
 
 
 class Disk(unittest.TestCase):

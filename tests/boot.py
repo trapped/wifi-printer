@@ -20,6 +20,13 @@ checks = [
     "! systemctl is-active --quiet ssh",
     "! systemctl is-active --quiet userconfig",
     'lpstat -v M2026 | grep -q "m2026://Samsung/M2020%20Series"',
+    # Give Avahi a multicast-capable interface inside the offline guest.
+    "ip link add testlan type dummy",
+    "ip link set testlan multicast on up",
+    "ip addr add 192.0.2.10/24 dev testlan",
+    "timeout 45 sh -c 'until ippfind -T 3 _ipp._tcp,_universal --port 631 --txt URF --txt-rp ^printers/M2026$ --quiet; do sleep 1; done'",
+    "curl -fsS http://lab-printer.local:631/printers/M2026 | grep -q 'Samsung Xpress M2026'",
+    "ipptool -t ipp://lab-printer.local:631/printers/M2026 get-printer-attributes.test",
     "test -x /usr/lib/cups/backend/m2026",
     "test -x /usr/lib/cups/backend/usb",
     "test -x /usr/bin/lp",
@@ -73,7 +80,7 @@ with subprocess.Popen(
             vm.stdin.flush()
             wait_for(f"PASS_{i}".encode(), 120)
         print(
-            "Guest boot, SD expansion, Wi-Fi profile, CUPS and raster rendering passed."
+            "Guest boot, SD expansion, Wi-Fi profile, DNS-SD, IPP and rendering passed."
         )
     finally:
         vm.kill()

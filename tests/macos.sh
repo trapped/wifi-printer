@@ -1,0 +1,67 @@
+#!/bin/bash
+# Real macOS IPP client and Apple rasterizer, disposable ARM64 CUPS server.
+# No USB pass-through or changes to the Mac's configured printers.
+set -euo pipefail
+[[ $(uname) == Darwin ]] || exit 0
+umask 077
+tag=$1
+tmp=$(mktemp -d)
+queue="Capture-$(uuidgen)"
+server=
+cleanup() {
+    if [[ -n $server ]]; then docker stop -t 2 "$server" >/dev/null || true; fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+server=$(docker run --rm --platform linux/arm64 --hostname lab-printer -d \
+    -p 127.0.0.1::631 -e queue="$queue" "$tag" bash -ec '
+    sed -i "s/<DefaultPrinter M2026>/<DefaultPrinter $queue>/" /etc/cups/printers.conf
+    mv /etc/cups/ppd/M2026.ppd "/etc/cups/ppd/$queue.ppd"
+    cat >/usr/lib/cups/backend/usb <<\BACKEND
+#!/bin/sh
+set -eu
+dest="/tmp/job-$1"
+if [ "$#" -eq 6 ]; then cat "$6"; else cat; fi >"$dest.part"
+mv "$dest.part" "$dest.spl"
+BACKEND
+    chmod 700 /usr/lib/cups/backend/usb
+    exec cupsd -f')
+address=$(docker port "$server" 631/tcp)
+[[ $address =~ ^127\.0\.0\.1:[0-9]+$ ]]
+path="/printers/$queue"
+uri="ipp://$address$path"
+curl --noproxy '*' --retry 5 --retry-connrefused -fsS "http://$address$path" >"$tmp/page"
+grep -Fq "$queue" "$tmp/page"
+/usr/bin/ipptool -t "$uri" get-printer-attributes.test
+docker exec "$server" driverless "ipp://localhost:631$path" >"$tmp/client.ppd"
+docker exec "$server" gs -q -dBATCH -dNOPAUSE -sDEVICE=pdfwrite -sOutputFile=- tests/proof.ps >"$tmp/proof.pdf"
+# The temporary client PPD contains only attributes learned from IPP.
+# The Samsung renderer and server PPD stay inside the container.
+if ! /usr/sbin/cupsfilter -p "$tmp/client.ppd" -m image/urf \
+    -o PageSize=A4 -o print-color-mode=monochrome -o Resolution=600dpi \
+    "$tmp/proof.pdf" >"$tmp/proof.urf" 2>"$tmp/render.log"; then
+    grep '^ERROR:' "$tmp/render.log" >&2
+    exit 1
+fi
+grep -aq '^UNIRAST' "$tmp/proof.urf"
+/usr/bin/ipptool -t -f "$tmp/proof.urf" -d filetype=image/urf "$uri" print-job.test
+/usr/bin/ipptool -t -f "$tmp/proof.pdf" -d filetype=application/pdf "$uri" print-job.test
+docker exec -i -w /work/tests "$server" python3 - <<'PY'
+from pathlib import Path
+import time
+from decode import decode
+
+for n, fmt in enumerate(["Apple Raster", "PDF"], 1):
+    job = Path(f"/tmp/job-{n}.spl")
+    for _ in range(300):
+        if job.is_file():
+            break
+        time.sleep(0.1)
+    _, [(header, bands)] = decode(job.read_bytes())
+    assert (header[1], header[4]) == (6, 2), "Expected 600 dpi A4"
+    assert len(bands) > 25
+    # The test sheet includes large white areas and a black swatch.
+    dots = sum(8 - octet.bit_count() for band in bands.values() for octet in band)
+    assert 300_000 < dots < 4_000_000, (fmt, dots)
+    print(f"macOS {fmt} verified through IPP and SPL, {dots:,} black dots.")
+PY

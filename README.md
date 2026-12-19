@@ -140,4 +140,6 @@ The following diagnostics work with a directly connected printer or the Pi. Omit
 ./printer boot-test  # build a throwaway card and boot it under ARM64 QEMU
 ```
 
-The first suite uses simulated USB replies, a real CUPS scheduler with a capture backend, and a stock Linux USB backend with no physical device. The second uses test credentials, a 512 MiB memory limit and the Pi OS kernel. QEMU emulates a Pi 3B with serial and watchdog adaptations. The test verifies both partition and filesystem expansion on a sparse 32 GiB card. It cannot test the Zero's radio, printer USB link or physical microSD. See [print protocol and validation](docs/protocol.md) and [USB diagnostics](docs/usb.md).
+The first suite uses simulated USB replies, a real CUPS scheduler with a capture backend, and a stock Linux USB backend with no physical device. On macOS, the Mac's own rasterizer and IPP client also send Apple Raster and PDF to a temporary queue on loopback. The test leaves the Mac's printer list unchanged.
+
+The boot test uses test credentials, a 512 MiB memory limit and the Pi OS kernel. QEMU emulates a Pi 3B with serial and watchdog adaptations. The test verifies partition and filesystem expansion on a sparse 32 GiB card. It discovers the AirPrint service on a virtual interface and checks the queue at `lab-printer.local`. It cannot test the Zero's radio, printer USB link or physical microSD. See [print protocol and validation](docs/protocol.md) and [USB diagnostics](docs/usb.md).

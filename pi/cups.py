@@ -1,9 +1,18 @@
 """Start with Debian's local admin and job policies. Share just printing."""
 
+import re
 import sys
 
 
 def configure(stock):
+    # Raspberry Pi OS ships with these off. The Debian test container ships
+    # with them on. Pin them here so CUPS advertises the same queue on both.
+    for directive in ("Browsing", "WebInterface"):
+        stock, count = re.subn(
+            rf"^{directive} (?:Yes|No)$", f"{directive} Yes", stock, flags=re.MULTILINE
+        )
+        if count != 1:
+            raise ValueError(f"Unexpected CUPS defaults around {directive}")
     replacements = {
         "Listen localhost:631": "Port 631",
         "IdleExitTimeout 60": "IdleExitTimeout 0",
