@@ -5,7 +5,7 @@ from pathlib import Path
 
 print("""*PPD-Adobe: "4.3"
 *FormatVersion: "4.3"
-*FileVersion: "1.0"
+*FileVersion: "1.1"
 *LanguageVersion: English
 *LanguageEncoding: ISOLatin1
 *PCFileName: "M2026.PPD"
@@ -22,9 +22,20 @@ print("""*PPD-Adobe: "4.3"
 *FileSystem: False
 *Throughput: "20"
 *LandscapeOrientation: Plus90
-*VariablePaperSize: False
+*VariablePaperSize: True
+*MaxMediaWidth: "612"
+*MaxMediaHeight: "1008"
+*HWMargins: 16 16 16 16
+*CustomPageSize True: "pop pop pop <</PageSize [5 -2 roll] /ImagingBBox null>>setpagedevice"
+*ParamCustomPageSize Width: 1 points 216 612
+*ParamCustomPageSize Height: 2 points 360 1008
+*ParamCustomPageSize WidthOffset: 3 points 0 0
+*ParamCustomPageSize HeightOffset: 4 points 0 0
+*ParamCustomPageSize Orientation: 5 int 1 1
 *cupsVersion: 2.0
 *cupsManualCopies: True
+*cupsCommands: "ReportLevels ReportStatus PrintSelfTestPage PrintSupplies PrintUsage Wake"
+*cupsFilter: "application/vnd.cups-command 0 -"
 *cupsFilter: "application/vnd.cups-raster 0 rastertom2026"
 *OpenUI *ColorModel/Color Mode: PickOne
 *OrderDependency: 10 AnySetup *ColorModel
@@ -48,6 +59,7 @@ labels = {
     "B5": "JIS B5",
     "ISOB5": "ISO B5",
     "EnvC5": "Envelope C5",
+    "EnvC6": "Envelope C6",
     "Env10": "Envelope #10",
     "EnvDL": "Envelope DL",
     "EnvMonarch": "Monarch Envelope",
@@ -124,8 +136,26 @@ option(
 )
 for key, label in [("TonerSave", "Toner Save"), ("SkipBlankPages", "Skip Blank Pages")]:
     option(key, label, [("False", "Off", ""), ("True", "On", "")])
-for key in ["Density", "Contrast"]:
-    option(key, key, [(str(i), str(i), "") for i in [0, -50, -25, 25, 50]])
+for key in ["Density", "Brightness", "Contrast"]:
+    levels = [-50, -25, 25, 50]
+    if key != "Density":
+        levels = sorted(levels + [-40, -30, -20, -10, 10, 20, 30, 40])
+    option(key, key, [(str(i), str(i), "") for i in [0, *levels]])
+default = ("Printer", "Printer Default", "")
+option(
+    "TonerDensity",
+    "Engine Density (Experimental)",
+    [default] + [(str(i), str(i), "") for i in range(1, 6)],
+)
+for key, label in [
+    ("JamRecovery", "Reprint After Jam"),
+    ("EconoMode", "Engine Toner Save"),
+]:
+    option(
+        key,
+        label + " (Experimental)",
+        [default, ("On", "On", ""), ("Off", "Off", "")],
+    )
 option(
     "cupsPrintQuality",
     "Print Quality",

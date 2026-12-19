@@ -1,11 +1,14 @@
 """Validate private YAML and create a NetworkManager keyfile."""
 
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
 
 import yaml
+
+from driver.settings import validate
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -25,8 +28,13 @@ def parse(raw):
         raise ValueError(
             "Invalid YAML. Quote all text including the password."
         ) from None
-    if not isinstance(config, dict) or config.keys() - {"hostname", "wifi"}:
-        raise ValueError("Expected only hostname and wifi")
+    if not isinstance(config, dict) or config.keys() - {
+        "hostname",
+        "wifi",
+        "printer",
+        "panel_events",
+    }:
+        raise ValueError("Check settings against config.example.yaml")
     host = config.get("hostname", "lab-printer")
     if (
         not isinstance(host, str)
@@ -39,6 +47,7 @@ def parse(raw):
         "country",
         "ssid",
         "password",
+        "psk",
         "hidden",
     }:
         raise ValueError("Check the wifi fields against config.example.yaml")
@@ -56,7 +65,16 @@ def parse(raw):
         or not ssid.isprintable()
     ):
         raise ValueError("SSID must be 1 to 32 bytes of printable text")
-    if (
+    if "psk" in wifi:
+        if (
+            "password" in wifi
+            or not isinstance(wifi["psk"], str)
+            or not re.fullmatch(r"[a-fA-F0-9]{64}", wifi["psk"])
+        ):
+            raise ValueError(
+                "Use either a quoted 64-digit hexadecimal WPA2 PSK or a password"
+            )
+    elif (
         not isinstance(password, str)
         or not re.fullmatch(r"[ -~]{8,63}", password)
         or password == "replace-me"
@@ -67,7 +85,14 @@ def parse(raw):
     hidden = wifi.get("hidden", False)
     if hidden is not True and hidden is not False:
         raise ValueError("hidden must be true or false")
-    return host, wifi
+    panel = config.get("panel_events", False)
+    if type(panel) is not bool:
+        raise ValueError("panel_events must be true or false")
+    return (
+        host,
+        wifi,
+        {"printer": validate(config.get("printer", {})), "panel_events": panel},
+    )
 
 
 def keyfile(wifi):
@@ -75,7 +100,10 @@ def keyfile(wifi):
     # NetworkManager also accepts SSIDs as byte arrays. This preserves spaces,
     # semicolons and non-ASCII names without keyfile string escaping.
     octets = "".join(f"{b};" for b in ssid)
-    psk = hashlib.pbkdf2_hmac("sha1", wifi["password"].encode(), ssid, 4096, 32).hex()
+    psk = (
+        wifi.get("psk")
+        or hashlib.pbkdf2_hmac("sha1", wifi["password"].encode(), ssid, 4096, 32).hex()
+    )
     return f"""[connection]
 id=printer-wifi
 type=wifi
@@ -102,11 +130,16 @@ method=auto
 
 if __name__ == "__main__":
     try:
-        host, wifi = parse(sys.stdin.buffer.read(8193))
+        host, wifi, printer = parse(sys.stdin.buffer.read(8193))
     except ValueError as exc:
         sys.exit(f"Configuration error — {exc}")
     if "--write" in sys.argv:
         Path("hostname").write_text(host + "\n")
         Path("country").write_text(wifi["country"])
         Path("wifi").write_text(keyfile(wifi))
+        Path("device.json").write_text(json.dumps(printer))
+    if printer["printer"]:
+        print(
+            "Persistent USB settings requested:", ", ".join(sorted(printer["printer"]))
+        )
     print(f"Printer address: ipp://{host}.local:631/printers/M2026")

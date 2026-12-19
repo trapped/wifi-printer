@@ -1,0 +1,55 @@
+# Print Desk
+
+[Overview](https://desk.example.test/) · [Job history](https://desk.example.test/jobs) · [Device](https://desk.example.test/device)
+
+The home server hosts this read-only dashboard. It works while the printer Pi is off and shows when readings were last taken. Connect through the home WireGuard profile and trust the home's existing private certificate authority. Printing from a Mac or phone on the LAN still goes directly to `ipp://lab-printer.local:631/printers/M2026`.
+
+## What the numbers mean
+
+- **Lifetime usage** comes from the Samsung. It covers documents and built-in reports, including prints made before the home server was installed.
+- **Print activity** counts recorded print jobs by submission date in the configured time zone. Pages count the impressions that CUPS reports for completed jobs, falling back to sheets on this simplex printer. Queue completion alone cannot prove paper delivery. Printer commands are listed in history and excluded from print totals.
+- **Job history** shows the source, queue number, format, size, timestamps, state, reported pages and available failure reason. Search a number or format, filter by state, type and source, then export the matching rows to CSV. Dates in the export include the local UTC offset. A job that disappears mid-print is marked unknown until another observation resolves it.
+- **Device** shows toner, cartridge usage, service counters, power settings, faults and firmware. A saved reading stays available with a timestamp when the printer disconnects. Toner is a printer estimate. Part counters compare usage to a rated interval.
+
+The reader uses [IPP Get-Jobs](https://www.rfc-editor.org/rfc/rfc8011.html#section-4.2.6) and the printer Pi's status JSON. It never submits jobs or sends USB commands. A single poller runs every 15 seconds, every 4 seconds with active jobs, and every 30 seconds when the printer Pi is unreachable. The browser refreshes every 10 seconds while visible. The Refresh button requests another poll. The status reader and queue reader recover independently.
+
+Only jobs still present on the server when polled can be collected. The Zero discards finished documents and keeps a limited [CUPS history](https://www.cups.org/doc/man-cupsd.conf.html) for one hour. Gaps can occur during long outages, early eviction, or if documents bypass the queue. Direct USB jobs sent from a Mac require an explicit import. Historical counter totals cannot reconstruct a job list.
+
+## Privacy and storage
+
+The app requests a fixed list of job attributes, with no titles, account names, file paths or client addresses. It uses the CUPS job UUID internally for deduplication where available, with a fallback of source, queue number and creation time. The device record excludes printer and cartridge serial numbers. The API and CSV omit UUIDs. The database retains job metadata until an administrator removes it. It keeps one last-known device snapshot. Treat this metadata and CSV files as private.
+
+The private home-server repository manages the app, DNS, access policy, TLS certificate, durable SQLite directory and backup. The Pi Zero needs no dashboard credentials, database or extra web server. Configure `print_desk_host` on the home server if the Zero's hostname changes. A reserved LAN IP works if multicast discovery is unavailable.
+
+## Local development
+
+Use Python 3.11 or newer with time zone data. Start from the root of this repository.
+
+```sh
+DESK_DIR=.cache/print-desk PORT=8080 python3 -m desk
+python3 -m unittest discover -s desk/tests -v
+CHROMIUM_BIN='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
+  uv run --no-project --with playwright python3 -m desk.tests.browser
+python3 -m desk.package
+```
+
+The local server listens on `127.0.0.1`. Set `PRINTER_HOST` to the appliance hostname or IPv4 address with optional port, and `DESK_TIMEZONE` to a zone such as `Europe/Paris`. The browser test uses synthetic jobs, a temporary database and a loopback listener. It never sends print jobs.
+
+The deterministic `dist/print-desk.pyz` contains only the named app sources, IPP client and local assets. Copy it to `services/print-desk/print-desk.pyz` in the home-server repository and update `print_desk_release` there to the SHA-256 printed by the packager. Follow that repository's private deployment guide. Inter is distributed under the [SIL Open Font License](static/Inter-OFL.txt).
+
+## Read-only API
+
+| Method and path | Result |
+| --- | --- |
+| `GET /api/overview?period=12m` | Connection, last reading, active jobs, recent jobs and statistics. Also accepts `7d` and `30d`. |
+| `GET /api/jobs` | 20 entries per page. Filters are `q`, `kind`, `state`, `source` and `page`. |
+| `GET /api/jobs.csv` | All entries matching the filters, in a consistent database snapshot. |
+| `GET /healthz` | Web service and polling loop health, independent of printer power. |
+| `POST /api/refresh` | Requests an early poll. Requires the `X-Print-Desk` header with value `refresh`. |
+
+For a one-time Mac history import from the Samsung USB queue, run the following over the trusted home network. Rerunning the import updates previously seen jobs in place.
+
+```sh
+python3 -m desk mac-jobs | ssh operator@172.20.50.1 \
+  'sudo -n docker exec -i print-desk python -IB /print-desk.pyz import-mac'
+```

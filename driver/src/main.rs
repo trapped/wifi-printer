@@ -1,5 +1,6 @@
 //! CUPS Raster -> Samsung SPL3 (monochrome QPDL v3).
 mod codec;
+mod options;
 use std::{
     env,
     ffi::c_void,
@@ -55,46 +56,54 @@ impl Page {
         if !matches!(dpi, 600 | 1200) || copies > 999 || tray > 2 {
             return Err(invalid("unsupported resolution, copies or feed source"));
         }
-        for line in include_str!("../paper.csv").lines().skip(1) {
-            let v: Vec<u32> = line
-                .split(',')
-                .skip(1)
-                .map(|s| s.parse().unwrap())
-                .collect();
-            if v[0] != w || v[1] != h {
-                continue;
-            }
-            let stride = v[if dpi == 600 { 3 } else { 4 }];
-            if width == 0 || width > stride * 8 || height == 0 || height > h * dpi / 72 + 1 {
-                return Err(invalid("invalid raster dimensions for paper"));
-            }
-            let mut header = [0u8; 17];
-            header[1] = (dpi / 100) as u8;
-            header[2..4].copy_from_slice(&(copies.max(1) as u16).to_be_bytes());
-            header[4] = v[2] as u8;
-            // The printer's page dimensions use 300 units/in at 600 dpi and 150 at 1200.
-            // Round in 300-unit space before scaling. This matters for envelopes.
-            let dimension = |points: u32| {
-                let base = (points * 300 + 36) / 72;
-                let units = if dpi == 600 { base } else { base.div_ceil(2) };
-                (units as u16).to_be_bytes()
-            };
-            header[5..7].copy_from_slice(&dimension(w));
-            header[7..9].copy_from_slice(&dimension(h));
-            header[9] = tray.max(1) as u8;
-            header[14..].copy_from_slice(&[3, 1, (dpi / 100) as u8]);
-            return Ok(Self {
-                header,
-                stride: stride as usize,
-                width: width as usize,
-                height: height as usize,
-                black: k != 0,
-                media: MEDIA
-                    .get(kind as usize)
-                    .ok_or_else(|| invalid("unknown stock"))?,
-            });
+        if !(216..=612).contains(&w) || !(360..=1008).contains(&h) {
+            return Err(invalid("paper outside the M2026 feed limits"));
         }
-        Err(invalid("unsupported paper size"))
+        let stock = include_str!("../paper.csv")
+            .lines()
+            .skip(1)
+            .find_map(|line| {
+                let v: Vec<u32> = line
+                    .split(',')
+                    .skip(1)
+                    .map(|s| s.parse().unwrap())
+                    .collect();
+                (v[0] == w && v[1] == h).then_some((v[2], v[if dpi == 600 { 3 } else { 4 }]))
+            });
+        let (paper_id, stride) = stock.unwrap_or_else(|| {
+            // Custom QPDL size. Round in half-resolution units, remove the
+            // engine's two 1/6-inch margins, then pad to a 256-pixel band.
+            let printable = (w * dpi + 72) / 144 - dpi / 6;
+            (0x15, printable.div_ceil(128) * 32)
+        });
+        if width == 0 || width > stride * 8 || height == 0 || height > h * dpi / 72 + 1 {
+            return Err(invalid("invalid raster dimensions for paper"));
+        }
+        let mut header = [0u8; 17];
+        header[1] = (dpi / 100) as u8;
+        header[2..4].copy_from_slice(&(copies.max(1) as u16).to_be_bytes());
+        header[4] = paper_id as u8;
+        // The printer's page dimensions use 300 units/in at 600 dpi and 150 at 1200.
+        // Round in 300-unit space before scaling. This matters for envelopes.
+        let dimension = |points: u32| {
+            let base = (points * 300 + 36) / 72;
+            let units = if dpi == 600 { base } else { base.div_ceil(2) };
+            (units as u16).to_be_bytes()
+        };
+        header[5..7].copy_from_slice(&dimension(w));
+        header[7..9].copy_from_slice(&dimension(h));
+        header[9] = tray.max(1) as u8;
+        header[14..].copy_from_slice(&[3, 1, (dpi / 100) as u8]);
+        Ok(Self {
+            header,
+            stride: stride as usize,
+            width: width as usize,
+            height: height as usize,
+            black: k != 0,
+            media: MEDIA
+                .get(kind as usize)
+                .ok_or_else(|| invalid("unknown stock"))?,
+        })
     }
 }
 
@@ -106,21 +115,33 @@ struct Settings {
     solid: bool,
     photo: bool,
     sharpen: i16,
+    engine: Vec<(&'static str, &'static str)>,
 }
 impl Settings {
     fn new(options: &str) -> Self {
-        let get = |name: &str| {
-            options
-                .split_ascii_whitespace()
-                .filter_map(|s| s.split_once('='))
-                .find(|(k, _)| k.eq_ignore_ascii_case(name))
-                .map(|(_, v)| v)
-                .unwrap_or("")
-        };
-        let enabled = |key| matches!(get(key), "True" | "true" | "On" | "1");
+        let options = options::Options::parse(options);
+        let get = |name: &str| options.get(name);
+        let enabled = |key| matches!(get(key).to_ascii_lowercase().as_str(), "true" | "on" | "1");
         let number = |key| get(key).parse::<i32>().unwrap_or(0).clamp(-50, 50);
         let density = number("Density");
         let contrast = number("Contrast");
+        let brightness = number("Brightness") * 255 / 100;
+        // Only fixed wire tokens can enter the PJL stream. Never emit DEFAULT
+        // or interpolate the job name, user name or arbitrary CUPS options.
+        let mut engine = Vec::new();
+        for (option, command) in [("JamRecovery", "JAMRECOVERY"), ("EconoMode", "ECONOMODE")] {
+            match get(option).to_ascii_lowercase().as_str() {
+                "true" | "on" | "1" => engine.push((command, "ON")),
+                "false" | "off" | "0" => engine.push((command, "OFF")),
+                _ => (),
+            }
+        }
+        if let Some(level) = ["1", "2", "3", "4", "5"]
+            .into_iter()
+            .find(|&v| v == get("TonerDensity"))
+        {
+            engine.push(("DENSITY", level));
+        }
         let eco = enabled("TonerSave")
             || get("print-quality") == "3"
             || get("cupsPrintQuality") == "Draft";
@@ -128,12 +149,15 @@ impl Settings {
             if i == 0 {
                 return 0;
             }
-            let ink = (((i as i32 - 128) * (100 + contrast) / 100 + 128) * (100 + density) / 100)
+            let ink = (((i as i32 - 128) * (100 + contrast) / 100 + 128 - brightness)
+                * (100 + density)
+                / 100)
                 .clamp(0, 255);
             (if eco { ink * 3 / 4 } else { ink }) as u8
         });
         Self {
             lut,
+            engine,
             skip: enabled("SkipBlankPages"),
             solid: get("Halftone") == "Threshold",
             photo: get("Halftone") == "Photo",
@@ -258,6 +282,9 @@ fn job(r: &Raster, settings: Settings, mut out: impl Write) -> io::Result<()> {
             if !started {
                 if emitted == 0 {
                     out.write_all(UEL)?;
+                    for (name, value) in &settings.engine {
+                        write!(out, "@PJL SET {name}={value}\r\n")?;
+                    }
                     write!(
                         out,
                         concat!(

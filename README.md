@@ -2,6 +2,10 @@
 
 A Raspberry Pi Zero 2 W shares the USB printer on your home network. Choose **Samsung Xpress M2026** in the print dialog or connect to `ipp://lab-printer.local:631/printers/M2026`. The Pi renders documents locally. Client devices use IPP and need no Samsung software.
 
+Open [Print Desk](https://desk.example.test/) on the **home server** over WireGuard for the queue, searchable job history, CSV export, activity charts, toner and service counters. See the [dashboard guide](desk/README.md) for what gets stored and how to run it.
+
+The **printer Pi** also has a [live status page](http://lab-printer.local:631/m2026.html) with sleep and fault status, toner, cartridge information, page counts, service intervals, firmware and settings. It publishes [status JSON](http://lab-printer.local:631/m2026/status.json) and reports toner and faults through IPP.
+
 ## Flash a card
 
 Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple silicon or a native ARM64 Linux computer. Install or start Docker with Linux containers. The host also needs Bash, Python 3 and curl. Allow about 12 GB free in Docker and 6 GB on the host. The initial build downloads Pi OS and packages. It uses a privileged Docker container to mount the verified OS image by loop device. Wi-Fi configuration happens later in an offline, unprivileged container.
@@ -14,6 +18,18 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
    ```
 
    Use your country code, exact Wi-Fi name and WPA2 Personal passphrase. Keep strings quoted, especially if they contain `#`, spaces or punctuation. The [Zero 2 W](https://www.raspberrypi.com/documentation/computers/zero.html) needs **2.4 GHz**. Avoid guest networks with client isolation. The default hostname is `lab-printer` and the paper default is A4.
+
+   If you already have the WPA2 key derived for this exact SSID, replace the `password` field with `psk` and quote its 64 hexadecimal digits. This key grants network access. Protect it like a password.
+
+   **For unattended printing**, consider adding the following to the top level of `config.yaml`. The tested printer sleeps after one minute and has a separate two-hour automatic shutoff timer. A normal job wakes it from sleep. If it switches off completely and drops off USB, someone has to press Power.
+
+   ```yaml
+   printer:
+     sleep_minutes: 1
+     auto_power_off: false
+   ```
+
+   This opts into **persistent changes on the printer** when the Pi first sees it idle. Omit `printer` to leave its settings untouched. [All available settings](config.example.yaml) are optional. The Pi compares current values before writing and checks the result by reading them again. Removing a setting from the YAML leaves the last saved value in place.
 
 2. Insert the card. Check the settings and identify its whole disk.
 
@@ -28,7 +44,9 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
    ./printer flash /dev/diskN
    ```
 
-   Confirm the disk by typing its exact path again. The script checks the device, writes the 4 GiB image and verifies the entire written range by reading it back. macOS ejects the card after verification. If macOS offers to initialize a Linux partition, dismiss the prompt. For a reader that reports fixed media, use `./printer image` and select **Use custom** in Raspberry Pi Imager. Choose `dist/m2026.img` and skip Imager customization.
+   Confirm the disk by typing its exact path again. The script checks the device before and after the build, writes the 4 GiB image and verifies the entire written range by reading it back. macOS ejects the card after verification. On macOS and Linux kernels with a disk sequence number, a USB reconnect invalidates the device selection even when the path stays the same. If that happens, check the cable and select the card again. Never boot an interrupted write.
+
+   Flashing replaces the partition table and filesystems. It leaves space beyond the image untouched until the Pi expands its filesystem. Back up every partition you need first. If macOS offers to initialize a Linux partition, dismiss the prompt. For a reader that reports fixed media, use `./printer image` and select **Use custom** in Raspberry Pi Imager. Choose `dist/m2026.img` and skip Imager customization.
 
 4. Insert the card into the Pi. Connect the Samsung's USB printer cable through a **micro-USB OTG host adapter** to the Pi port marked **USB**. Use **PWR IN** for the separate 5 V power supply. Turn on the printer, then power the Pi. Allow a few minutes on first boot for filesystem expansion and wireless association. No downloads, keyboard or Mac connection are needed at the printer.
 
@@ -40,11 +58,15 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
 - **Queue and jobs** — open [the printer page](http://lab-printer.local:631/printers/M2026). Check job state there or use the commands below. The server can queue work while the printer is disconnected.
 
 ```sh
+./printer print document.pdf --quality normal   # returns a JSON job receipt
+./printer job 12                               # substitute the returned job_id
 lpstat -h lab-printer.local -t
 lp -h lab-printer.local -d M2026 document.pdf
 lp -h lab-printer.local -d M2026 -o print-quality=5 -o media=A4 document.pdf
 lp -h lab-printer.local -d M2026 -o TonerSave=True -o number-up=2 document.pdf
 lp -h lab-printer.local -d M2026 -o Halftone=Photo photo.jpg
+lp -h lab-printer.local -d M2026 -o PageSize=A6 -o fit-to-page card.pdf
+lp -h lab-printer.local -d M2026 -o PageSize=Custom.300x500 -o fit-to-page label.pdf
 ```
 
 **Two-sided A4 PDFs** use two passes. Run `./printer duplex document.pdf` from macOS or Linux with CUPS client tools. For another host use `PRINTER_HOST=other.local ./printer duplex document.pdf`. Start with a two-page test. The script sends even backs in reverse order, waits for you to reload the stack and sends odd fronts. Keep blank paper underneath for an odd final page. Avoid concurrent jobs between passes.
@@ -54,13 +76,48 @@ lp -h lab-printer.local -d M2026 -o Halftone=Photo photo.jpg
 | Function | Supported choices |
 | --- | --- |
 | Quality | Draft with toner saving, normal 600 dpi, high 1200 dpi raster mode |
-| Paper | A4, A5, Letter, Legal, Executive, JIS B5, ISO B5, Folio, Oficio, 4×6 and C5, DL, #10, Monarch envelopes |
+| Paper | A4, A5, A6, Letter, Legal, Executive, JIS B5, ISO B5, Folio, Oficio, 4×6 and C5, C6, DL, #10, Monarch envelopes |
+| Custom sizes | Width 216–612 points and height 360–1008 points. One inch is 72 points. Use a named size when available. |
 | Feed and stock | Auto or manual, plain, thick, thin, bond, colored, card, labels, envelopes, preprinted, cotton, recycled, archive |
 | Grayscale | `Halftone=Screen`, `Photo` or `Threshold`, `EdgeEnhance=Off`, `Normal` or `Maximum` |
-| Tone | `Density` and `Contrast` each take -50, -25, 0, 25 or 50 |
+| Tone | `Density` takes −50, −25, 0, 25 or 50. `Brightness` and `Contrast` also accept 10-point steps from −50 to 50. Positive brightness makes the page lighter. |
 | Savings | `TonerSave=True`, `SkipBlankPages=True`, page ranges, copies and N-up |
+| Experimental engine controls | `JamRecovery=On`, `EconoMode=On` or `Off`, and `TonerDensity=1` through `5`. Leave at `Printer` to omit the command. Firmware effects remain unverified. |
 
-Driver-specific options vary by client. Use `lpoptions -h lab-printer.local -p M2026 -l` to see the server's options. Automatic duplex, color printing and scanning require different hardware. The queue reports job state and backend errors. It cannot confirm toner percentage or physical page delivery. Manual feed can require a panel button press. See the [Samsung tray instructions](https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/media_and_tray.htm).
+Driver-specific options vary by client. Use `lpoptions -h lab-printer.local -p M2026 -l` to see the server's options. Automatic duplex, color printing and scanning require different hardware. Queue completion alone cannot confirm physical page delivery. Manual feed can require a panel button press. See the [Samsung tray instructions](https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/media_and_tray.htm).
+
+## Read and control the printer
+
+The following diagnostics work with a directly connected printer or the Pi. Omit `--host lab-printer.local` for direct USB. The local reader uses Python 3 and libusb (`brew install libusb` on macOS, `libusb-1.0-0` on Debian). Close other USB printer utilities and wait for any active jobs before using it. The network commands use Python's standard library. The `print` and `job` commands always use IPP and default to `lab-printer.local`.
+
+```sh
+./printer status --host lab-printer.local --watch
+./printer jobs --host lab-printer.local
+./printer inspect --host lab-printer.local --json
+./printer usage --host lab-printer.local
+./printer settings --host lab-printer.local
+./printer maintenance --host lab-printer.local
+./printer wake --host lab-printer.local
+./printer report usage --host lab-printer.local  # prints a sheet
+```
+
+- **Status** reports power, toner and faults. `inspect` includes the USB link, cartridge types, firmware, counters, supported settings and hardware. `usage` splits ordinary prints from built-in reports and gives the cartridge installation date, average coverage and service counters. Rated life is a reference count. Actual wear can vary.
+- **Maintenance** lists firmware buttons and checks for cleaning controls without activating any of them. The tested M2026 provides three report buttons and no USB cleaning cycle. For marks that also appear on built-in reports, see [Samsung's cleaning guide](https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/maintenance_4.htm) and [print quality checks](docs/usb.md#print-quality).
+- **Wake** sends a page-free job to a sleeping printer. Ordinary print jobs do not require a separate wake call. `report` prints a built-in `configuration`, `supplies` or `usage` page. Over IPP the command returns a job receipt. Check the printer before retrying a report if a reply is lost.
+- **Panel events** are optional. Set `panel_events: true` in the YAML and use `./printer button --host lab-printer.local --watch` to read the last Print Screen event. The Pi never captures the screen or runs a command in response. Actual button presses still need verification.
+- **Home server** can run [driver/ipp.py](driver/ipp.py) as a standalone file using Python 3. Run `python3 ipp.py print file.pdf`, `python3 ipp.py job 12` or `python3 ipp.py status` for JSON results. Use `--host` with the Pi's DHCP address if the server does not resolve `.local`. Check freshness, `connected`, `state` and `reason` before using a reading. Missing data can mean the printer is busy or unreachable. See the [USB and JSON reference](docs/usb.md).
+
+### Direct USB only
+
+```sh
+./printer link --watch                 # watch the adapter and endpoint status
+./printer inspect --identifiers        # includes private printer and cartridge serials
+./printer icon printer.gif             # save the printer's built-in picture
+./printer configure auto_power_off=false          # preview
+./printer configure auto_power_off=false --apply  # save and verify
+```
+
+`./printer settings` lists the device's current values, factory defaults and accepted ranges. The local command previews changes unless you supply `--apply`. The LAN interface has no settings writer. The physical report command was verified on an M2026. Persistent setting changes have tests with simulated replies and have not been applied to the test printer.
 
 ## Maintenance and troubleshooting
 
@@ -69,13 +126,14 @@ Driver-specific options vary by client. Use `lpoptions -h lab-printer.local -p M
 - `./printer prepare` caches a credential-free OS with CUPS. To refresh packages, remove `.cache/system/system.img.xz` and rebuild. Reflash for driver or system updates. The pinned OS version and checksum live in `printer` and `pi/base.sh`.
 - **Printer missing** — check the router's DHCP leases. If the printer page opens by IP, the Wi-Fi link works and discovery is the likely issue. If there is no lease, check 2.4 GHz, country, password and client isolation. WPA3-only and enterprise Wi-Fi are outside this configuration.
 - **Job stalls** — check the USB OTG port, paper, cable and printer lights. A [steady blue power light](https://support.hp.com/bg-en/document/c05622346) indicates power save. On the Mac, `./printer align` opens a local cable tester using Apple's Swift tools. It distinguishes plug detection, a hub and the Samsung. Green means five uninterrupted seconds of printer detection. It sends no USB requests.
+- **Quick status works but detailed reads time out** — check for other USB users and wait for active jobs to finish. If the problem persists with an idle queue, power the printer off and back on. Check `./printer usage` before retrying a report. A healthy link reading alone cannot tell whether the printer's command processor is responding.
 - **Test page** — `./printer proof` creates `dist/proof.pdf` and its encoded stream without printing. Send the PDF to the network queue. The page has a 100 mm ruler, 10 mm inset border and grayscale steps.
 
 ## Development
 
 ```sh
-./printer test       # Rust, Python, driver, DNS-SD, IPP and LAN access tests
+./printer test       # Rust, Python, dashboard, driver, DNS-SD, IPP and LAN access tests
 ./printer boot-test  # build a throwaway card and boot it under ARM64 QEMU
 ```
 
-The first suite uses a real CUPS scheduler with a capture backend in a disposable container. The second uses test credentials, a 512 MiB memory limit and the Pi OS kernel. QEMU emulates a Pi 3B with serial and watchdog adaptations. It cannot test the Zero's radio, printer USB link or physical microSD. See [protocol notes and validation](docs/protocol.md).
+The first suite uses simulated USB replies, a real CUPS scheduler with a capture backend, and a stock Linux USB backend with no physical device. The second uses test credentials, a 512 MiB memory limit and the Pi OS kernel. QEMU emulates a Pi 3B with serial and watchdog adaptations. It cannot test the Zero's radio, printer USB link or physical microSD. See [print protocol and validation](docs/protocol.md) and [USB diagnostics](docs/usb.md).

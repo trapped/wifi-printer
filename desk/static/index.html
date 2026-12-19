@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="preload" href="/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/desk.css" />
+    <script src="/desk.js" defer></script>
+    <title>Print Desk</title>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="" />Print Desk</a>
+        <nav aria-label="Main">
+          <a href="/" data-icon="overview">Overview</a>
+          <a href="/jobs" data-icon="history">Job history</a>
+          <a href="/device" data-icon="device">Device</a>
+        </nav>
+        <div class="tools">
+          <span id="checked" class="muted" aria-live="off"></span>
+          <button type="button" class="button" data-icon="refresh" id="refresh">Refresh</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="error" role="alert" hidden>
+        Couldn’t reach the home server. Showing saved information until it responds.
+      </div>
+      <noscript>Enable JavaScript to view your printer.</noscript>
+      <section id="overview" hidden aria-label="Overview">
+        <div class="dashboard">
+          <section class="card hero">
+            <img src="/printer.svg" alt="" class="printer-art" width="380" height="265" />
+            <div class="description">
+              <div id="state" class="badge neutral" role="status">Checking connection</div>
+              <h1>Samsung Xpress M2026</h1>
+              <p id="subtitle"></p>
+              <a class="link action" href="/device">Device details <span data-icon="arrow"></span></a>
+            </div>
+          </section>
+          <section class="card toner-card">
+            <div class="row">
+              <h2>Black toner</h2>
+              <span data-icon="toner" class="mini"></span>
+            </div>
+            <div class="row baseline">
+              <strong id="level" class="metric">—</strong><span id="cartridge" class="small"></span>
+            </div>
+            <div id="meter"></div>
+            <p id="toner-note" class="small"></p>
+          </section>
+          <section class="card activity">
+            <div class="row">
+              <h2>Print activity</h2>
+              <div class="range" aria-label="Time range" role="group">
+                <button type="button" data-period="7d">7D</button>
+                <button type="button" data-period="30d">30D</button>
+                <button type="button" data-period="12m" aria-pressed="true">12M</button>
+              </div>
+            </div>
+            <div class="row activity-top">
+              <div id="totals"></div>
+              <select class="measure" id="measure" aria-label="Chart metric">
+                <option value="pages">Pages</option>
+                <option value="jobs">Jobs</option>
+              </select>
+            </div>
+            <div id="chart" class="chart" role="group" aria-label="Activity by period"></div>
+            <div class="chart-legend"><span>From recorded print jobs</span><span id="chart-date"></span></div>
+          </section>
+          <section class="card lifetime">
+            <div class="row">
+              <h2>Lifetime usage</h2>
+              <span data-icon="layers" class="mini"></span>
+            </div>
+            <div class="big">
+              <strong id="impressions" class="metric">—</strong><span class="muted">pages</span>
+            </div>
+            <dl id="lifetime-list"></dl>
+          </section>
+        </div>
+        <section class="card records" id="queue" hidden>
+          <div class="row section-heading">
+            <h2>Print queue</h2>
+            <a class="link" href="/jobs?state=active">View queue <span data-icon="arrow"></span></a>
+          </div>
+          <div id="active"></div>
+        </section>
+        <section class="card records">
+          <div class="row section-heading">
+            <h2>Recent jobs</h2>
+            <a class="link" href="/jobs">View all jobs <span data-icon="arrow"></span></a>
+          </div>
+          <div id="recent" aria-busy="true"></div>
+        </section>
+      </section>
+      <section id="jobs" hidden aria-label="Job history">
+        <div class="row title">
+          <h1>Job history</h1>
+          <a class="button" href="/api/jobs.csv" id="export" data-icon="download" download>Export CSV</a>
+        </div>
+        <p id="history-note" class="muted"></p>
+        <section class="card records">
+          <form class="filters" id="filters" role="search">
+            <label class="search" data-icon="search">
+              <input
+                type="search"
+                name="q"
+                id="q"
+                maxlength="80"
+                autocomplete="off"
+                placeholder="Search number or format"
+                aria-label="Search jobs"
+              />
+            </label>
+            <select name="kind" aria-label="Job type">
+              <option value="all">All activity</option>
+              <option value="print">Print jobs</option>
+              <option value="command">Commands</option>
+            </select>
+            <select name="state" aria-label="Job status">
+              <option value="all">All statuses</option>
+              <option value="active">In queue</option>
+              <option value="completed">Completed</option>
+              <option value="canceled">Canceled</option>
+              <option value="issues">Issues</option>
+              <option value="held">Held</option>
+              <option value="pending">Pending</option>
+              <option value="processing">Processing</option>
+              <option value="stopped">Stopped</option>
+              <option value="aborted">Failed</option>
+              <option value="unknown">Unknown</option>
+            </select>
+            <select name="source" aria-label="Job source">
+              <option value="all">All sources</option>
+              <option value="pi">Printer Pi</option>
+              <option value="mac">Mac USB</option>
+            </select>
+            <button type="reset" class="link" id="clear">Reset</button>
+          </form>
+          <div id="results"></div>
+          <div class="pagination row">
+            <span id="showing" class="small" role="status"></span>
+            <div class="pages">
+              <button type="button" id="prev" class="button">Previous</button
+              ><button type="button" id="next" class="button">Next</button>
+            </div>
+          </div>
+        </section>
+        <p class="footnote">
+          Only metadata is saved. Printer commands are listed separately from print jobs in the totals.
+        </p>
+      </section>
+      <section id="device" hidden aria-label="Device details">
+        <div class="row title">
+          <h1>Device details</h1>
+          <span id="device-status" class="badge neutral"></span>
+        </div>
+        <p id="device-note" class="muted"></p>
+        <div class="device-grid">
+          <section class="card">
+            <h2 data-icon="device">Samsung Xpress M2026</h2>
+            <dl id="device-list"></dl>
+          </section>
+          <section class="card">
+            <h2 data-icon="toner">Cartridge</h2>
+            <dl id="cartridge-list"></dl>
+          </section>
+          <section class="card">
+            <h2 data-icon="settings">Printer settings</h2>
+            <dl id="settings-list"></dl>
+          </section>
+          <section class="card">
+            <h2 data-icon="tool">Maintenance</h2>
+            <div id="parts"></div>
+            <p class="small">Counters compare use with rated life. They can’t measure wear.</p>
+            <p id="cleaning"></p>
+            <a
+              class="link"
+              href="https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/maintenance_4.htm"
+              target="_blank"
+              rel="noreferrer"
+              >Samsung cleaning guide <span data-icon="out"></span
+            ></a>
+          </section>
+        </div>
+      </section>
+      <footer><span data-icon="shield">Private home server</span><span id="zone"></span></footer>
+    </main>
+    <dialog id="detail" aria-labelledby="job-title">
+      <div class="row">
+        <h2 id="job-title">Job details</h2>
+        <button type="button" id="close" class="button" data-icon="close" aria-label="Close details"></button>
+      </div>
+      <div id="job-description"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

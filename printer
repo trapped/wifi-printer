@@ -47,7 +47,7 @@ validate() {
         echo "Copy config.example.yaml to $config and edit the Wi-Fi settings first." >&2
         exit 1
     fi
-    run --network none -i "$tag" python3 pi/config.py <"$config"
+    run --network none -i "$tag" python3 -m pi.config <"$config"
 }
 image() {
     validate
@@ -60,6 +60,9 @@ image() {
     echo 'Ready: dist/m2026.img (private, contains a Wi-Fi key)'
 }
 case "${1:-help}" in
+    print|job|jobs) exec python3 -m driver.ipp "$@" ;;
+    status|inspect|usage|settings|maintenance|configure|report|wake|button|icon|link)
+        exec python3 -m driver.control "$@" ;;
     align) exec scripts/align ;;
     duplex) shift; exec scripts/duplex "$@" ;;
     disks)
@@ -70,20 +73,31 @@ case "${1:-help}" in
     image) build; image ;;
     flash)
         [[ $# == 2 ]] || { echo 'Usage: ./printer flash /dev/diskN' >&2; exit 1; }
-        python3 scripts/flash.py --check "$2"
+        device=$(python3 scripts/flash.py --identity "$2")
         build; image
-        exec python3 scripts/flash.py "$2" ;;
+        exec python3 scripts/flash.py --expected-device "$device" "$2" ;;
     boot-test)
         build; prepare
         docker build --platform linux/arm64 --target emulator -t local/m2026:emulator .
         run --network none -v "$PWD/$system:/system.img.xz:ro" local/m2026:emulator bash tests/boot.sh ;;
     test)
         build
+        run --network none -v "$PWD/desk:/work/desk:ro" "$tag" python3 -B -m unittest discover -s desk/tests -v
         run "$tag" bash tests/run.sh
         bash tests/lan.sh "$tag" ;;
     proof)
         build
         mkdir -p dist
         run --network none -v "$PWD/dist:/output" "$tag" bash tests/proof.sh ;;
-    *) echo 'Usage: ./printer {align|duplex PDF|test|boot-test|prepare|check|image|disks|flash DEVICE|proof}' ;;
+    *) cat <<'HELP'
+./printer print FILE.pdf [--quality draft|normal|high] [--copies N] [--host lab-printer.local]
+./printer job NUMBER [--host lab-printer.local]
+./printer jobs [--host lab-printer.local]
+./printer status|inspect|link|usage|settings|maintenance|wake|button [--host lab-printer.local] [--json]
+./printer configure name=value ... [--apply]     (local USB)
+./printer report configuration|supplies|usage [--host lab-printer.local]   (uses paper)
+./printer icon FILE.gif | align | duplex PDF | proof
+./printer prepare | check | image | disks | flash DEVICE | test | boot-test
+HELP
+        ;;
 esac

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Samsung Xpress M2026 · Printer status</title>
+<style>
+:root { color-scheme:light; --ink:#192a38; --muted:#586878; --line:#dce4e9; --blue:#1455b0; }
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink); background:#f3f6f7; font:16px/1.5 system-ui,sans-serif; font-variant-numeric:tabular-nums }
+main { width:min(940px,92%); margin:40px auto }
+header,footer,.row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px }
+header { margin-bottom:24px }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(23px,4vw,36px); letter-spacing:-.04em }
+h2 { font-size:17px; letter-spacing:-.02em; margin-bottom:16px }
+a { color:var(--blue); text-underline-offset:3px }
+.queue { padding:10px 18px; border-radius:9px; color:white; background:var(--blue); font-size:14px; font-weight:600; text-decoration:none }
+.queue:hover { background:#15498a }
+section { background:white; padding:24px; border:1px solid var(--line); border-radius:16px }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:16px 0 }
+.hero { display:flex; gap:24px; align-items:center; min-height:152px }
+#picture { width:132px; height:auto }
+#state { display:flex; align-items:center; gap:10px; font-weight:650; font-size:24px; letter-spacing:-.025em }
+#state:before { content:""; width:12px; height:12px; border-radius:50%; background:var(--dot,#a6b0bd) }
+#message { margin:4px 0; color:var(--muted) }
+#alert { font-weight:600; color:#9c4a0b }
+.small,dt,footer { font-size:14px; color:var(--muted) }
+.label { color:var(--muted); font-weight:650; font-size:12px; letter-spacing:.11em; text-transform:uppercase; margin-bottom:3px }
+.metric { font-weight:600; font-size:36px; line-height:1.2; letter-spacing:-.04em }
+progress { width:100%; height:9px; border:none; display:block; margin:12px 0 18px; border-radius:9px; overflow:hidden; background:#e9eef2 }
+progress::-webkit-progress-bar { background:#e9eef2 }
+progress::-webkit-progress-value { background:var(--bar,#233343); border-radius:8px }
+progress::-moz-progress-bar { background:var(--bar,#233343); border-radius:8px }
+dl { margin:14px 0 0 }
+dl div { display:flex; align-items:baseline; gap:16px; justify-content:space-between; padding:8px 0; border-top:1px solid #e9eef2 }
+dd { font-size:14px; font-weight:550; margin:0; text-align:right; overflow-wrap:anywhere }
+.part { font-size:14px; --bar:#387bc2 }
+.part progress { margin-top:7px }
+summary { cursor:pointer; font-weight:600; font-size:15px }
+footer { margin-top:20px }
+[hidden] { display:none !important }
+@media(max-width:680px){
+ main { margin:24px auto }
+ section { padding:18px }
+ .grid { grid-template-columns:minmax(0,1fr); gap:12px }
+ .hero { gap:16px; min-height:120px }
+ #picture { width:80px }
+ #state { font-size:21px }
+ .metric { font-size:32px }
+}
+</style>
+<main>
+<header>
+ <div><p class="label">USB printer</p><h1>Samsung Xpress M2026</h1></div>
+ <a class="queue" href="/printers/M2026">Open print queue ↗</a>
+</header>
+<section class="hero" aria-live="polite">
+ <img id="picture" alt="" hidden>
+ <div><p id="state">Checking printer…</p><p id="message"></p><p id="alert"></p></div>
+</section>
+<noscript>Enable JavaScript to see live readings or open the JSON data below.</noscript>
+<div id="readings" hidden>
+ <div class="grid">
+  <section>
+   <h2>Black toner</h2>
+   <div class="row"><span id="level" class="metric"></span><span id="model" class="small"></span></div>
+   <progress id="toner" max="100" aria-label="Black toner remaining"></progress>
+   <dl id="cartridge"></dl>
+  </section>
+  <section>
+   <h2>Lifetime impressions</h2>
+   <div id="count" class="metric"></div>
+   <p class="small">Printed sides counted by the engine</p>
+   <dl id="counts"></dl>
+  </section>
+  <section>
+   <h2>Maintenance</h2>
+   <div id="parts"></div>
+   <p class="small">Bars show use against rated life. The printer cannot measure actual wear.</p>
+   <details>
+    <summary>Cleaning and print quality</summary>
+    <p id="cleaning" class="small"></p>
+    <p class="small">For streaks on the printer’s own reports, check the cartridge and paper path.</p>
+    <a class="small" href="https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/maintenance_4.htm" rel="noreferrer">Samsung cleaning instructions ↗</a>
+   </details>
+  </section>
+  <section>
+   <h2>Device settings</h2>
+   <dl id="settings"></dl>
+   <details><summary>More settings and firmware</summary><dl id="details"></dl></details>
+  </section>
+ </div>
+</div>
+<footer><span id="updated">Checking connection…</span><a href="/m2026/status.json">View JSON</a></footer>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const show = (id, value) => { el(id).textContent = value ?? "—" };
+const number = v => typeof v === "number" ? v.toLocaleString() : "—";
+const unit = (value, suffix) => value == null ? "—" : number(value) + suffix;
+function rows(id, values) {
+  const box = el(id);
+  box.replaceChildren();
+  for (const [label, value] of values) {
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const desc = document.createElement("dd");
+    desc.textContent = value ?? "—";
+    row.append(term, desc);
+    box.append(row);
+  }
+}
+function maintenance(parts) {
+  const box = el("parts");
+  box.replaceChildren();
+  for (const [id,label] of [["fuser","Fuser"], ["transfer_roller","Transfer roller"], ["pickup_roller","Pickup roller"]]) {
+    const part = parts?.[id];
+    if (!part?.rated_life || part.impressions == null) continue;
+    const block = document.createElement("div");
+    block.className = "part";
+    const line = document.createElement("div");
+    line.className = "row";
+    const value = document.createElement("span");
+    value.textContent = number(part.impressions) + " / " + number(part.rated_life);
+    line.append(label, value);
+    const bar = document.createElement("progress");
+    bar.max = part.rated_life;
+    bar.value = part.impressions;
+    bar.setAttribute("aria-label", label + " use");
+    block.append(line, bar);
+    box.append(block);
+  }
+  if (!box.childElementCount) box.textContent = "No maintenance counters available.";
+}
+function render(data) {
+  const usage = data.usage ?? {}, cart = usage.cartridge ?? {};
+  const cfg = data.settings?.current ?? {}, fw = data.device?.firmware ?? {};
+  const state = {sleep:"Sleeping",ready:"Ready",printing:"Printing",warming:"Warming up",transferring:"USB in use",
+                 offline:"Printer disconnected",unknown:"Status unavailable"}[data.state] ?? "Check printer";
+  show("state",state);
+  const attention = data.diagnostics_timeout || (!!data.reason && !data.reason.endsWith("-report"));
+  el("state").style.setProperty("--dot", attention ? "#c05016" : data.state==="sleep" ? "#2874cc" : "#128660");
+  show("message", data.state==="sleep" && !data.diagnostics_timeout ? "Send a job to wake the printer." :
+    data.message===state ? "" : data.message + (data.service_code ? " · " + data.service_code : ""));
+  const alerts = [];
+  if (data.device_settings==="unconfirmed") alerts.push("The printer did not confirm the requested settings.");
+  if (data.diagnostics_timeout) alerts.push("USB diagnostics timed out. If this persists, check the cable and queue before restarting the printer.");
+  show("alert", alerts.join(" "));
+  el("picture").hidden = !data.icon;
+  if (data.icon && !el("picture").hasAttribute("src")) el("picture").src="/m2026/printer.gif";
+  el("readings").hidden = !data.connected;
+  show("level", unit(data.toner_percent,"%"));
+  el("toner").hidden = data.toner_percent == null;
+  el("toner").value = data.toner_percent ?? 0;
+  show("model",cart.model ?? "");
+  rows("cartridge", [["Impressions",number(cart.impressions)],["Average coverage",unit(cart.average_coverage_percent,"%")],["Cartridge installed",cart.installed]]);
+  show("count",number(usage.total));
+  rows("counts",[["Prints",number(usage.prints)],["Internal reports",number(usage.reports)],["Printer installed",usage.installed]]);
+  maintenance(usage.maintenance);
+  const controls = data.settings?.maintenance?.cleaning_controls;
+  show("cleaning", !controls ? "Waiting for maintenance information." : controls.length ?
+    "The firmware lists " + controls.join(", ") + "." : "This printer advertises no USB cleaning cycle.");
+  rows("settings",[["Sleep after",unit(cfg.sleep_minutes," min")],["Power off after",cfg.auto_power_off===false ? "Disabled" : unit(cfg.power_off_minutes," min")],
+    ["Low toner alert",cfg.toner_alert===false ? "Disabled" : unit(cfg.toner_alert_percent,"%")],["Black density",number(cfg.black_density)]]);
+  const extra = [["Job timeout",unit(cfg.job_timeout_seconds," s")],["Altitude",cfg.altitude],
+    ["Top offset",unit(cfg.top_margin_mm," mm")],["Left offset",unit(cfg.left_margin_mm," mm")],
+    ["Firmware",fw.Main],["Engine",fw.Engine],["SPL",fw.SPL],
+    ["Printer region",usage.region],["Cartridge supplier",cart.supplier],
+    ["Rated cartridge yield",unit(cart.capacity," pages")],["Toner dots used",unit(cart.used_dot_percent,"%")],
+    ["USB connection",unit(data.link?.speed_mbps," Mb/s")]];
+  if (data.last_button) extra.push(["Last panel event",data.last_button.event+" · "+new Date(data.last_button.at*1000).toLocaleTimeString()]);
+  rows("details",extra);
+  show("updated","Updated " + new Date(data.observed_at*1000).toLocaleTimeString());
+}
+async function refresh() {
+  try {
+    const res = await fetch("/m2026/status.json",{cache:"no-store",signal:AbortSignal.timeout(6000)});
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    const now = Date.parse(res.headers.get("Date")) || Date.now();
+    if (!Number.isInteger(data.observed_at) || Math.abs(now/1000 - data.observed_at) > 90) throw Error();
+    render(data);
+  } catch {
+    el("readings").hidden = el("picture").hidden = true;
+    el("state").style.setProperty("--dot","#a6b0bd");
+    show("state","Status unavailable");
+    show("message","Check the Pi connection. This page will retry.");
+    show("alert","");
+    show("updated","Waiting for current readings");
+  }
+  setTimeout(refresh,4000);
+}
+refresh();
+</script>
+</html>

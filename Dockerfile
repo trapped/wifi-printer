@@ -9,6 +9,7 @@ FROM tools AS project
 COPY . .
 RUN cargo build --release --locked --offline \
     && install target/release/rastertom2026 /usr/lib/cups/filter/ \
+    && bash pi/install.sh \
     && python3 driver/ppd.py > /etc/cups/ppd/M2026.ppd \
     && cupstestppd /etc/cups/ppd/M2026.ppd \
     && python3 pi/cups.py < /usr/share/cups/cupsd.conf.default > /etc/cups/cupsd.conf \

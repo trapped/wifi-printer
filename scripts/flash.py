@@ -54,10 +54,29 @@ def check_linux(path, d):
     return (d.get("model"), d["size"], d.get("serial"), d.get("maj:min"))
 
 
+def mac_attachment(path, size, media):
+    # Disk numbers, USB port paths and even reader serial numbers can all be
+    # reused when the adapter disconnects. A new IOMedia object gets a new ID.
+    matching = [
+        row.get("IORegistryEntryID")
+        for row in media
+        if row.get("BSD Name") == path.removeprefix("/dev/")
+        and row.get("Whole") is True
+        and row.get("Size") == size
+    ]
+    if len(matching) != 1 or type(matching[0]) is not int:
+        raise ValueError("Cannot identify one attached card in the I/O Registry")
+    return matching[0]
+
+
 def inspect(path):
     if sys.platform == "darwin":
         data = plistlib.loads(sp.check_output(["diskutil", "info", "-plist", path]))
-        return check_mac(path, data)
+        identity = check_mac(path, data)
+        media = plistlib.loads(
+            sp.check_output(["ioreg", "-a", "-r", "-c", "IOMedia", "-d", "1"])
+        )
+        return (*identity, mac_attachment(path, identity[1], media))
     if sys.platform.startswith("linux"):
         d = json.loads(
             sp.check_output(
@@ -70,7 +89,9 @@ def inspect(path):
                 ]
             )
         )
-        return check_linux(path, d["blockdevices"][0])
+        identity = check_linux(path, d["blockdevices"][0])
+        seq = Path("/sys/block") / Path(path).name / "diskseq"
+        return (*identity, seq.read_text().strip() if seq.exists() else None)
     raise ValueError("Use macOS or Linux")
 
 
@@ -81,8 +102,14 @@ def digest(stream):
     return h.digest()
 
 
-def flash(path):
+def fingerprint(identity):
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+
+def flash(path, expected_device=None):
     identity = inspect(path)
+    if expected_device is not None and fingerprint(identity) != expected_device:
+        raise ValueError("Device changed while the image was being built")
     if IMAGE.stat().st_size != SIZE:
         raise ValueError("Incomplete image")
     with IMAGE.open("rb") as src:
@@ -107,10 +134,14 @@ def flash(path):
     else:
         sp.run(["sudo", "blockdev", "--flushbufs", path], check=True)
     print("Verifying 4 GiB…", flush=True)
+    if inspect(path) != identity:
+        raise ValueError("Device changed after writing. Do not boot this card.")
     with sp.Popen(dd + ["if=" + dev, "count=1024"], stdout=sp.PIPE) as proc:
         if digest(proc.stdout) != expected or proc.wait() != 0:
             raise ValueError("Read-back failed. Do not boot this card.")
     if mac:
+        if inspect(path) != identity:
+            raise ValueError("Device changed during verification")
         sp.run(["diskutil", "eject", path], check=True)
     print("Verified. Remove the card and insert it in the Pi.")
 
@@ -119,11 +150,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("disk")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--identity", action="store_true")
+    parser.add_argument("--expected-device")
     args = parser.parse_args()
     try:
         if args.check:
             print(inspect(args.disk))
+        elif args.identity:
+            print(fingerprint(inspect(args.disk)))
         else:
-            flash(args.disk)
+            flash(args.disk, args.expected_device)
     except (OSError, ValueError, sp.CalledProcessError, EOFError) as error:
         sys.exit(str(error))

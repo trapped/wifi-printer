@@ -107,6 +107,24 @@ class Wire(unittest.TestCase):
         self.assertEqual(pixels(128, ""), 32)
         self.assertEqual(pixels(128, "Halftone=Threshold"), 64)
         self.assertEqual(pixels(64, "Halftone=Threshold"), 0)
+        self.assertLess(pixels(128, "Brightness=25"), 32)
+        self.assertGreater(pixels(128, "Brightness=-25"), 32)
+        self.assertEqual(pixels(0, "Brightness=-50"), 0)
+
+    def test_engine_controls(self):
+        data = raster(8, [b"\xff" * 8])
+        plain, _ = decode(run_filter(data))
+        pjl, _ = decode(run_filter(data, "JamRecovery=On TonerDensity=4 EconoMode=Off"))
+        for token in (b"JAMRECOVERY=ON", b"DENSITY=4", b"ECONOMODE=OFF"):
+            self.assertIn(b"@PJL SET " + token + b"\r\n", pjl)
+            self.assertNotIn(token.split(b"=")[0], plain)
+        self.assertNotIn(b"DEFAULT", pjl)
+        unsafe = "JamRecovery=Printer TonerDensity=6\r\n@PJL DEFAULT POWERSAVE=OFF EconoMode=OFF!"
+        self.assertEqual(decode(run_filter(data, unsafe))[0], plain)
+
+    def test_custom_boundaries(self):
+        for w, h in [(215, 360), (613, 500), (300, 359), (300, 1009)]:
+            run_filter(raster(8, [bytes(8)], (w, h)), ok=False)
 
     def test_malformed(self):
         for bad in [
@@ -127,15 +145,21 @@ class Wire(unittest.TestCase):
             (1, 612, 1008, 2550, 4200, 640, 1248),
             (3, 522, 756, 2175, 3150, 544, 1056),
             (16, 420, 595, 1750, 2479, 416, 832),
+            (17, 297, 420, 1238, 1750, 288, 576),
             (11, 516, 729, 2150, 3038, 544, 1056),
             (12, 499, 709, 2079, 2954, 512, 992),
             (24, 612, 936, 2550, 3900, 640, 1248),
             (28, 612, 972, 2550, 4050, 640, 1248),
             (13, 288, 432, 1200, 1800, 288, 576),
             (8, 459, 649, 1913, 2704, 480, 928),
+            (23, 323, 459, 1346, 1913, 320, 640),
             (9, 312, 624, 1300, 2600, 320, 608),
             (6, 297, 684, 1238, 2850, 288, 576),
             (7, 279, 540, 1163, 2250, 288, 544),
+            (21, 216, 360, 900, 1500, 224, 416),
+            (21, 300, 500, 1250, 2083, 288, 576),
+            (21, 301, 500, 1254, 2083, 320, 608),
+            (21, 610, 999, 2542, 4163, 640, 1248),
         ]
         for code, w, h, x, y, lo, hi in cases:
             for dpi, stride in [(600, lo), (1200, hi)]:

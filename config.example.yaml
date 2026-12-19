@@ -3,4 +3,27 @@ wifi:
   country: "GB"             # Two-letter regulatory country code
   ssid: "Your 2.4 GHz network"
   password: "replace-me"  # WPA2 Personal, 8 to 63 ASCII characters
+  # Alternatively, replace password with psk and quote the 64 hex digits of
+  # the WPA2 key for this exact SSID. This key is just as sensitive.
   hidden: false
+
+# Read the physical Print Screen button as an event. No screenshots or printing.
+panel_events: false
+
+# Optional. Uncomment "printer" and only settings you want the Pi to SAVE
+# on the printer. Unlisted values are left alone. Current defaults shown,
+# except automatic shutoff, which is on at the factory.
+# printer:
+#   auto_power_off: false       # keep USB available during sleep
+#   sleep_minutes: 1            # 1..60
+#   job_timeout_seconds: 15     # 15..300
+#   altitude: normal            # normal, high1, high2, high3, high4
+#   toner_alert: true
+#   toner_alert_percent: 10     # 1..30, only with the alert enabled
+#   black_density: 0            # -10..10
+#   top_margin_mm: 0            # -20..20
+#   left_margin_mm: 0           # -20..20
+#
+# To use a shutoff timer, replace the auto_power_off line above with both
+#   auto_power_off: true
+#   power_off_minutes: 120      # 5..240

@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 cd "$(mktemp -d)"
-python3 /work/pi/config.py --write
+PYTHONPATH=/work python3 -m pi.config --write
 xz -dc /system.img.xz | { dd bs=1M count=520 iflag=fullblock status=none >boot; cat >root; }
 test "$(stat -c %s root)" = 3749707776
 export MTOOLS_SKIP_CHECK=1
@@ -49,6 +49,24 @@ put cupsd.conf /etc/cups/cupsd.conf 640
 put /work/pi/printers.conf /etc/cups/printers.conf 600
 put /etc/cups/ppd/M2026.ppd /etc/cups/ppd/M2026.ppd 644
 put /usr/lib/cups/filter/rastertom2026 /usr/lib/cups/filter/rastertom2026 755
+put /usr/lib/cups/backend/m2026 /usr/lib/cups/backend/m2026 744
+put device.json /etc/m2026.json 644
+put /work/pi/m2026.conf /etc/modprobe.d/m2026.conf 644
+put /work/pi/m2026.types /etc/cups/m2026.types 644
+put /work/pi/70-m2026.rules /etc/udev/rules.d/70-m2026.rules 644
+for dir in /usr/lib/m2026 /usr/lib/m2026/driver; do
+    debugfs -w -R "mkdir $dir" root
+    debugfs -w -R "set_inode_field $dir mode 040755" root
+done
+for src in /usr/lib/m2026/driver/*.py; do put "$src" "$src" 644; done
+put /work/pi/m2026.service /etc/systemd/system/m2026.service 644
+put /work/pi/status.html /usr/share/cups/doc-root/m2026.html 644
+link=/etc/systemd/system/multi-user.target.wants/m2026.service
+debugfs -w -R "symlink $link /etc/systemd/system/m2026.service" root
+debugfs -R "stat $link" root 2>/dev/null | grep '"/etc/systemd/system/m2026.service"' >/dev/null
+link=/usr/share/cups/doc-root/m2026
+debugfs -w -R "symlink $link /run/m2026/public" root
+debugfs -R "stat $link" root 2>/dev/null | grep '"/run/m2026/public"' >/dev/null
 e2fsck -fn root
 cat boot root > /output/m2026.img.part
 mv /output/m2026.img.part /output/m2026.img

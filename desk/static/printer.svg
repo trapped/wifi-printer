@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 265" fill="none">
+ <defs>
+  <linearGradient id="top" x1="0" x2=".8" y1="0" y2="1">
+   <stop stop-color="#656d79"/><stop offset=".45" stop-color="#414b59"/><stop offset="1" stop-color="#242b37"/>
+  </linearGradient>
+  <linearGradient id="case" x1=".2" y1="0" x2=".65" y2="1">
+   <stop stop-color="#fff"/><stop offset=".4" stop-color="#f6f8fc"/><stop offset="1" stop-color="#d2dbe9"/>
+  </linearGradient>
+  <linearGradient id="cheek">
+   <stop stop-color="#d9e1eb"/><stop offset=".13" stop-color="#f7faff"/><stop offset=".39" stop-color="#fff"/><stop offset="1" stop-color="#e7edf5"/>
+  </linearGradient>
+  <linearGradient id="side">
+   <stop stop-color="#d0dbe7"/><stop offset=".13" stop-color="#b3c2d5"/><stop offset="1" stop-color="#9aabc2"/>
+  </linearGradient>
+  <linearGradient id="output" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#101724"/><stop offset=".64" stop-color="#202838"/><stop offset="1" stop-color="#556071"/>
+  </linearGradient>
+  <linearGradient id="sheet" x1=".5" y1="0" x2=".45" y2="1">
+   <stop stop-color="#fff"/><stop offset=".62" stop-color="#fcfdff"/><stop offset=".94" stop-color="#c5d2e4"/><stop offset="1" stop-color="#93a3bb"/>
+  </linearGradient>
+  <linearGradient id="edge">
+   <stop stop-color="#f3f6fa"/><stop offset=".88" stop-color="#d2deed"/><stop offset="1" stop-color="#afbed3"/>
+  </linearGradient>
+  <pattern id="vents" width="4" height="30" patternUnits="userSpaceOnUse" patternTransform="skewY(-26)">
+   <path d="M1 0v30" stroke="#677e97" stroke-width="1.65"/>
+   <path d="M2 0v30" stroke="#e0e9f4" stroke-width=".8"/>
+  </pattern>
+  <filter id="soft" x="-25%" y="-70%" width="150%" height="250%"><feGaussianBlur stdDeviation="9"/></filter>
+  <filter id="low" x="-25%" y="-70%" width="150%" height="250%"><feGaussianBlur stdDeviation="3"/></filter>
+ </defs>
+ <path d="m27 216 110-57 229 32-104 60z" fill="#485f89" opacity=".21" filter="url(#soft)"/>
+ <path d="m49 213 98-47 194 24-89 49z" fill="#374b73" opacity=".28" filter="url(#low)"/>
+ <path d="M59 199v14q0 3 3 4l21 2 7-4v-13zm170 18v15q0 3 4 4l21 2 11-6v-12zm83-36v14l13 1 7-4v-13" fill="#475264"/>
+ <path d="m39 97 219 22 87-43v105q0 7-6 10l-77 42q-3 2-9 2L47 213q-8-1-8-9z" fill="url(#side)" stroke="#9dacc2" stroke-width="1.2"/>
+ <path d="m39 96 222 21v115l-5 3-210-22q-7-1-7-9z" fill="url(#case)"/>
+ <path d="m39 97 28 3v115l-19-2q-9-1-9-10Z" fill="url(#cheek)"/>
+ <path d="m232 116 25 3q7 1 11-3v113l-10 5q-2 1-7 0l-19-2z" fill="url(#edge)"/>
+ <path d="M67 101v114m165-98v115" stroke="#92a0b6" stroke-width=".95"/>
+ <path d="M69 101v113m165-97v114" stroke="#fff" opacity=".85"/>
+ <path d="m72 211 155 16" stroke="#c7d2e1"/>
+ <path d="M274 136v34l53-27v-34Z" fill="url(#vents)"/>
+ <path d="m272 183 64-34m-64-30v106m66-128v91" stroke="#788ca6" opacity=".75"/>
+ <path d="m295 194 27-15" stroke="#77899e" stroke-width="3" stroke-linecap="round"/>
+ <path d="M40 104q0-9 11-15l71-35q5-2 16-2l192 16q15 1 15 11v9q0 4-6 8l-72 34q-6 4-15 3L47 112q-7-1-7-8" fill="#232b38"/>
+ <path d="m45 96 78-40q4-3 13-2l199 16q14 1 6 8l-74 38q-8 4-16 3L47 107q-11-2-2-11" fill="url(#top)" stroke="#414957" stroke-width="1.1"/>
+ <path d="m43 105 208 20q11 1 16-2l75-39" stroke="#798293" opacity=".56"/>
+ <path d="m77 96 57-31q3-2 7-2l156 13q6 0 1 4l-60 31q-4 2-8 2L79 99q-5 0-2-3Z" fill="url(#output)" stroke="#8794a7" stroke-width=".9"/>
+ <path d="m84 96 52-28 151 12-36 19-28-4-10 6z" fill="#121924"/>
+ <path d="m108 85 10-5 142 12-11 5z" fill="#3d485c"/>
+ <g fill="#121925">
+  <path d="m90 88 15-7 16 1-15 8zm141 11 15-7 16 1-15 8z"/>
+ </g>
+ <path d="M101 91c15-18 25-53 28-75l137 12c-4 35-13 57-29 75Z" fill="url(#sheet)" stroke="#bbc9dc" stroke-width="1"/>
+ <path d="M103 89c13-19 24-50 27-72l135 12" stroke="#fff" stroke-width="1.6"/>
+ <g transform="matrix(1 .091 -.34 1 145 33)" fill="#b0bfd5">
+  <rect width="41" height="4" rx="1" fill="#798dab"/>
+  <rect y="11" width="101" height="2.6" rx="1.3"/><rect y="18" width="90" height="2.6" rx="1.3"/>
+  <rect y="25" width="98" height="2.6" rx="1.3"/><rect y="32" width="60" height="2.6" rx="1.3"/>
+  <path d="M0 43h75" stroke="#c0ccdf" stroke-width="2"/>
+ </g>
+ <path d="m92 92 143 13-12 5-141-13z" fill="#475263"/>
+ <path d="M133 114l5-3 39 3-5 4" fill="#111826" stroke="#687385"/>
+ <path d="m261 107 49-25 16 1-50 26z" fill="#171f2a" stroke="#778394" stroke-width=".75"/>
+ <ellipse cx="288" cy="99" rx="7" ry="3" stroke="#4aa5ff" stroke-width="1.6"/>
+ <path d="m288 99 5-2.6" stroke="#72c1ff" stroke-width="1.4"/>
+ <ellipse cx="304" cy="91" rx="6" ry="2.5" stroke="#a5afbf"/>
+ <path d="m273 105 6 .6" stroke="#aed5aa" stroke-width="1.5" stroke-linecap="round"/>
+ <text x="0" y="0" transform="matrix(1 .095 0 1 128 147)" fill="#263346" font-family="Arial,sans-serif" font-size="9" font-weight="900" letter-spacing=".7">SAMSUNG</text>
+</svg>

@@ -2,7 +2,14 @@ import unittest
 from unittest.mock import patch
 
 from pi.config import keyfile, parse
-from scripts.flash import SIZE, check_linux, check_mac, flash
+from scripts.flash import (
+    SIZE,
+    check_linux,
+    check_mac,
+    fingerprint,
+    flash,
+    mac_attachment,
+)
 
 
 class Configuration(unittest.TestCase):
@@ -15,13 +22,66 @@ wifi:
 """
 
     def test_keyfile(self):
-        host, wifi = parse(self.good)
+        host, wifi, printer = parse(self.good)
+        self.assertEqual(printer, {"printer": {}, "panel_events": False})
         self.assertEqual(host, "my-printer")
         out = keyfile(wifi)
         self.assertIn("ssid=97;59;32;98;35;99;", out)
         self.assertIn("hidden=true", out)
         self.assertNotIn(wifi["password"], out)
         self.assertRegex(out, r"psk=[a-f0-9]{64}\n")
+
+    def test_device_policy(self):
+        extra = """
+panel_events: true
+printer:
+  sleep_minutes: 1
+  auto_power_off: false
+  black_density: -5
+  toner_alert_percent: 8
+"""
+        _, wifi, policy = parse(self.good + extra)
+        self.assertIs(policy["panel_events"], True)
+        self.assertEqual(
+            policy["printer"],
+            {
+                "sleep_minutes": 1,
+                "auto_power_off": False,
+                "black_density": -5,
+                "toner_alert_percent": 8,
+            },
+        )
+        self.assertNotIn(wifi["password"], str(policy))
+        self.assertNotIn("sleep_minutes", keyfile(wifi))
+        for bad in [
+            "panel_events: 1",
+            "printer: null",
+            "printer: []",
+            "printer: {sleep_minutes: true}",
+            "printer: {auto_power_off: 1}",
+            "printer: {auto_power_off: false, power_off_minutes: 10}",
+            "printer: {toner_alert: false, toner_alert_percent: 4}",
+            "printer: {sleep_minutes: 1, sleep_minutes: 2}",
+            "printer: {print_usage: true}",
+            "printer: {black_density: 11}",
+            "printer: {altitude: normal2}",
+        ]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                parse(self.good + bad)
+
+    def test_prepared_psk(self):
+        baseline = keyfile(parse(self.good)[1])
+        psk = baseline.split("psk=")[1].splitlines()[0]
+        prepared = self.good.replace('password: "my:secret #1"', f'psk: "{psk}"')
+        self.assertEqual(keyfile(parse(prepared)[1]), baseline)
+        for invalid in (
+            prepared.replace(psk, psk[:-1]),
+            prepared.replace(psk, "Z" * 64),
+            prepared.replace(f'"{psk}"', "12345678"),
+            prepared + '  password: "my:secret #1"\n',
+        ):
+            with self.assertRaises(ValueError):
+                parse(invalid)
 
     def test_invalid(self):
         for before, after in [
@@ -45,6 +105,28 @@ wifi:
 
 
 class Disk(unittest.TestCase):
+    def test_disconnect_and_disk_number_reuse(self):
+        path = "/dev/disk5"
+        row = {"BSD Name": "disk5", "Whole": True, "Size": SIZE, "IORegistryEntryID": 8}
+        self.assertEqual(mac_attachment(path, SIZE, [row]), 8)
+        for media in (
+            [],
+            [row, row],
+            [{**row, "Size": SIZE * 2}],
+            [{**row, "Whole": False}],
+        ):
+            with self.assertRaises(ValueError):
+                mac_attachment(path, SIZE, media)
+        before = ("reader", SIZE, "port", None, 8)
+        after = (*before[:-1], 9)
+        with (
+            patch("scripts.flash.inspect", return_value=after),
+            patch("scripts.flash.sp.run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "Device changed"):
+                flash(path, fingerprint(before))
+            run.assert_not_called()
+
     def test_mac(self):
         d = {
             "DeviceNode": "/dev/disk5",
