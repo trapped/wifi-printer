@@ -63,7 +63,7 @@ def request(args):
         if what == "button":
             status.require_support(usb, "SCR")
             return {"event": status.button(usb)}
-        status.require_idle(usb)
+        status.require_idle(usb, read_only=what in ("settings", "maintenance", "usage"))
         if what == "usage":
             status.require_support(usb, "AMPV")
             return read_usage(usb)

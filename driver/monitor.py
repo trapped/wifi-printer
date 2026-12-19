@@ -72,7 +72,7 @@ class Monitor:
     def update(self, usb, now):
         sample = status.status(usb)
         state = sample["state"]
-        if state not in status.IDLE:
+        if state not in status.READABLE:
             self.rescan = True
         else:
             if now >= self.full_scan_at:
@@ -97,7 +97,8 @@ class Monitor:
                 else:
                     self.failures = 0
                 if (
-                    not self.failures
+                    state in status.IDLE
+                    and not self.failures
                     and not self.have_icon
                     and status.supports(self.details.get("device", {}), "PIC")
                 ):
@@ -130,6 +131,7 @@ class Monitor:
                 self.rescan = False
             if (
                 self.changes
+                and state in status.IDLE
                 and not self.attempted
                 and not self.failures
                 and "settings" in self.details
@@ -154,6 +156,7 @@ class Monitor:
                     )
             if (
                 self.panel
+                and state in status.IDLE
                 and not self.failures
                 and status.supports(self.details.get("device", {}), "SCR")
             ):
@@ -235,9 +238,9 @@ class Monitor:
             self.last_markers = current
         if state == "offline":
             return 5
-        if self.panel or state not in status.IDLE:
+        if self.panel or state not in status.READABLE:
             return 1
-        return 12 if state == "sleep" else 3
+        return 12 if state in ("sleep", "sleep-warning") else 3
 
 
 def main():

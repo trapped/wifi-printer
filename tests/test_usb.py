@@ -123,6 +123,29 @@ class StatusTest(unittest.TestCase):
             with self.assertRaises(DeviceError):
                 status.decode_status(bad)
 
+    def test_selected_sleep_with_usb_warning_only_permits_reads(self):
+        sample = status.decode_status(SLEEP, 0x90)
+        self.assertEqual(sample["state"], "sleep-warning")
+        self.assertEqual(sample["reason"], "other-warning")
+        self.assertTrue(sample["port"]["error"])
+        self.assertEqual(sample["toner_percent"], 35)
+        usb = Device(states=[SLEEP] * 3, port=b"\x90")
+        self.assertEqual(status.require_idle(usb, read_only=True), sample)
+        for action in (status.require_idle, status.wake):
+            with self.assertRaises(Busy):
+                action(usb)
+        self.assertFalse(any(isinstance(cmd, bytes) for cmd in usb.commands))
+        for raw, port, expected in (
+            (SLEEP, 0x98, "sleep"),
+            (SLEEP, 0xB0, "paper-empty"),
+            (SLEEP, 0x80, "fault"),
+            (READY, 0x90, "fault"),
+            (b"\x04" + SLEEP[1:], 0x90, "fault"),
+            (bytes.fromhex("0408030020000000"), 0x90, "cover-open"),
+        ):
+            with self.subTest(raw=raw, port=port):
+                self.assertEqual(status.decode_status(raw, port)["state"], expected)
+
     def test_wake_has_no_page(self):
         with (
             patch("driver.status.time.sleep"),
@@ -209,6 +232,11 @@ class StatusTest(unittest.TestCase):
             status.printer_icon(Device(responses=[header, bytes(len(gif))]))
 
     def test_idle_scan_reads_maintenance_without_triggering_actions(self):
+        for port, state in ((b"\x18", "sleep"), (b"\x90", "sleep-warning")):
+            with self.subTest(port=port):
+                self.check_sleep_scan(port, state)
+
+    def check_sleep_scan(self, port, state):
         device_id = b"MDL:M2020 Series;CMD:SPL,PIC;CID:SA_SPLV3_BW;SN:PRIVATE;"
         table = b"<StatusMonitorInfo><Capabilities PSU='TRUE'/></StatusMonitorInfo>"
         hw = b"<root><DeviceCapability><HardwareInfo><Print type='Laser'/></HardwareInfo></DeviceCapability></root>"
@@ -218,6 +246,7 @@ class StatusTest(unittest.TestCase):
         )
         usb = Device(
             states=[SLEEP],
+            port=port,
             responses=[
                 (len(device_id) + 2).to_bytes(2, "big") + device_id,
                 b"CMD:SCR,IDS,AMPV,RDS;",
@@ -234,7 +263,7 @@ class StatusTest(unittest.TestCase):
         result = status.inspect(usb)
         self.assertNotIn("unavailable", result)
         self.assertNotIn("PRIVATE", json.dumps(result))
-        self.assertEqual(result["state"], "sleep")
+        self.assertEqual(result["state"], state)
         self.assertTrue(result["hardware"]["laser"])
         self.assertEqual(result["usage"]["total"], 457)
         self.assertEqual(

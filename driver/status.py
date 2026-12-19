@@ -123,6 +123,7 @@ HIDE_TONER = {
 }
 UNKNOWN = ("unknown", "other-warning", None, "Unrecognized printer status")
 IDLE = ("ready", "sleep", "toner-low", "toner-replace")
+READABLE = (*IDLE, "sleep-warning")
 
 
 def decode_status(raw, port=None):
@@ -146,6 +147,12 @@ def decode_status(raw, port=None):
             state in IDLE or state in ("unknown", "jam-or-empty")
         ):
             state, reason, message = "paper-empty", "media-empty-error", "Load paper"
+        elif port == 0x90 and raw[:4] == b"\x01\x01\x03\xff":
+            # Seen after a reconnect during sleep. All four inventory reads
+            # succeeded even with nError low. Keep the warning, and exclude
+            # this state from wake, paper reports and settings writes.
+            state, reason = "sleep-warning", "other-warning"
+            message = "Sleeping with a USB warning. Check printer lights and cable."
         elif bits["error"] and state in IDLE:
             state, reason, message = "fault", "other-error", "Check printer lights"
     return {
@@ -171,9 +178,9 @@ def status(usb):
     return decode_status(raw, port[0] if len(port) == 1 else None)
 
 
-def require_idle(usb):
+def require_idle(usb, *, read_only=False):
     current = status(usb)
-    if current["state"] not in IDLE:
+    if current["state"] not in (READABLE if read_only else IDLE):
         raise Busy(current["message"])
     return current
 
@@ -290,7 +297,7 @@ def capabilities(usb):
 
 def inspect(usb, identifiers=False, *, current=None):
     result = dict(current) if current is not None else status(usb)
-    if result["state"] not in IDLE:
+    if result["state"] not in READABLE:
         return result
     probes = (
         ("device", identity),

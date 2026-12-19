@@ -138,7 +138,7 @@ function render(data) {
   const usage = data.usage ?? {}, cart = usage.cartridge ?? {};
   const cfg = data.settings?.current ?? {}, fw = data.device?.firmware ?? {};
   const state = {sleep:"Sleeping",ready:"Ready",printing:"Printing",warming:"Warming up",transferring:"USB in use",
-                 offline:"Printer disconnected",unknown:"Status unavailable"}[data.state] ?? "Check printer";
+                 "sleep-warning":"Sleeping with a USB warning",offline:"Printer disconnected",unknown:"Status unavailable"}[data.state] ?? "Check printer";
   show("state",state);
   const attention = data.diagnostics_timeout || (!!data.reason && !data.reason.endsWith("-report"));
   el("state").style.setProperty("--dot", attention ? "#c05016" : data.state==="sleep" ? "#2874cc" : "#128660");

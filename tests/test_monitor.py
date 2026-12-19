@@ -210,6 +210,30 @@ class Monitor(unittest.TestCase):
             self.assertIsNone(self.data()["last_button"])
             self.assertEqual(self.data()["device_settings"], "pending")
 
+    def test_sleep_warning_keeps_inventory_and_defers_writes(self):
+        self.app = monitor.Monitor({"sleep_minutes": 4}, False)
+        self.state.side_effect = lambda _: {
+            **READY,
+            "state": "sleep-warning",
+            "reason": "other-warning",
+            "message": "Sleeping with a USB warning.",
+        }
+        with (
+            patch.object(monitor.settings, "apply") as apply,
+            patch.object(monitor.settings, "read_settings"),
+        ):
+            self.assertEqual(self.app.poll(), 12)
+            self.assertEqual(self.data()["usage"]["total"], 25)
+            self.assertEqual(self.data()["reason"], "other-warning")
+            self.assertEqual(self.data()["device_settings"], "pending")
+            self.assertFalse(self.data()["icon"])
+            apply.assert_not_called()
+            self.state.side_effect = lambda _: READY.copy()
+            apply.return_value = {"current": {"sleep_minutes": 4}}
+            self.app.poll()
+            apply.assert_called_once()
+            self.assertEqual(self.data()["device_settings"], "verified")
+
     def test_write_does_not_repeat(self):
         self.app = monitor.Monitor({"auto_power_off": False}, False)
         with (
@@ -283,6 +307,32 @@ class Monitor(unittest.TestCase):
 
 
 class Remote(unittest.TestCase):
+    def test_local_usb_warning_blocks_actions_but_allows_readout(self):
+        usb = Mock()
+        usb.control.side_effect = lambda cmd, *a, **kw: (
+            bytes.fromhex("010103ff23000000") if cmd == 2 else b"\x90"
+        )
+        controls = {"buttons": ["PrintUsagesPages"], "cleaning_controls": []}
+        with (
+            patch.object(control, "connect", return_value=nullcontext(usb)),
+            patch.object(control.status, "require_support"),
+            patch.object(
+                control.settings, "read_settings", return_value={"maintenance": controls}
+            ),
+            patch.object(control.settings, "report") as report,
+            patch.object(control.settings, "apply") as apply,
+        ):
+            args = argparse.Namespace(command="maintenance", host=None)
+            self.assertEqual(control.request(args), controls)
+            args.pairs, args.name, args.apply = ["sleep_minutes=4"], "usage", True
+            for action in ("report", "configure", "wake"):
+                args.command = action
+                with self.subTest(command=action), self.assertRaises(Busy):
+                    control.request(args)
+            report.assert_not_called()
+            apply.assert_not_called()
+            usb.send.assert_not_called()
+
     def test_maintenance_inventory_is_read_only(self):
         args = argparse.Namespace(command="maintenance", host="lab-printer.local")
         controls = {"buttons": ["PrintUsagesPages"], "cleaning_controls": []}
