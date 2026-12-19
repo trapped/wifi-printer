@@ -244,19 +244,33 @@ def link_info(config, speed):
     offset = 9
     printer = False
     packets = {}
+    interfaces = set()
+    alternate_settings = 0
+    dfu = False
     while offset < len(config):
         n = config[offset]
         if n < 2 or offset + n > len(config):
             raise DeviceError("Malformed USB descriptor")
         part = config[offset : offset + n]
         if part[1] == 4:
-            printer = n >= 9 and part[2:4] == b"\0\0" and part[5:8] == b"\x07\x01\x02"
+            if n < 9:
+                raise DeviceError("Malformed USB interface")
+            interfaces.add(part[2])
+            alternate_settings += int(part[3] != 0)
+            if part[5:8] in (b"\xfe\x01\x01", b"\xfe\x01\x02"):
+                dfu = True
+            printer = part[2:4] == b"\0\0" and part[5:8] == b"\x07\x01\x02"
         elif printer and part[1] == 5 and n >= 7 and part[3] & 3 == 2:
             packets[part[2]] = int.from_bytes(part[4:6], "little") & 0x7FF
         offset += n
+    if len(interfaces) != config[4]:
+        raise DeviceError("Inconsistent USB interface count")
     if not packets.get(IN) or not packets.get(OUT):
         raise DeviceError("Expected a bidirectional M2026 printer interface")
     return {
+        "interface_count": len(interfaces),
+        "alternate_settings": alternate_settings,
+        "dfu_interface": dfu,
         "speed_mbps": {1: 1.5, 2: 12, 3: 480, 4: 5000, 5: 10000}.get(speed),
         "max_bus_current_ma": config[8] * (8 if speed >= 4 else 2),
         "can_wake_host": bool(config[7] & 0x20),

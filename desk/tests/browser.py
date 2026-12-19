@@ -76,6 +76,8 @@ def exercise(page, base):
     expect(el("#showing")).to_have_text("1–20 of 25")
     el('nav a[href="/device"]').click()
     expect(el("#device-list")).to_contain_text("lab-printer.local")
+    expect(el("#device-list")).to_contain_text("0 of 15")
+    expect(el("#device-list")).to_contain_text("1.00.00")
     expect(el("#cartridge-list")).to_contain_text("42%")
     expect(el("#parts progress")).to_have_count(1)
     expect(el("#device-status")).to_have_text("Sleeping")
@@ -126,6 +128,7 @@ def main():
                 "state": "sleep",
                 "observed_at": now,
                 "toner_percent": 42,
+                "device": {"firmware": {"Engine": "1.00.00"}},
                 "usage": {
                     "total": 1234,
                     "cartridge": {"model": "<img src=x>"},
@@ -138,7 +141,7 @@ def main():
         )
         reader = Monitor(archive, "lab-printer.local")
         reader.report.update(
-            sensor=sample,
+            sensor=dict(sample, usb_slots_used=0),
             last=archive.record(sample),
             contact="online",
             queue_online=True,

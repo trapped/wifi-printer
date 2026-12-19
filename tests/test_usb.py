@@ -75,6 +75,64 @@ class Device:
 
 
 class StatusTest(unittest.TestCase):
+    def test_job_table_is_one_fixed_read_and_never_an_action(self):
+        device = {"model": "M2020 Series", "mode": "SPL3,R000105", "commands": ["SPL"]}
+        caps = {"monitor_features": ["ExtendedJobTableCode"]}
+        rows = (
+            bytes(5)
+            + struct.pack(">IB", 0x12345678, 8)
+            + bytes(60)
+            + struct.pack(">IB", 23, 0xED)
+        )
+        usb = Device(responses=[bytes(75), rows, rows])
+        self.assertEqual(
+            status.usb_jobs(usb, device, caps),
+            {"slots": 15, "occupied": 0, "entries": []},
+        )
+        public = status.usb_jobs(usb, device, caps)
+        self.assertEqual(public["occupied"], 2)
+        self.assertEqual(
+            public["entries"],
+            [
+                {"slot": 2, "code": 8, "state": "preparing"},
+                {"slot": 15, "code": 237, "state": "unknown"},
+            ],
+        )
+        local = status.usb_jobs(usb, device, caps, identifiers=True)
+        self.assertEqual([x["job_id"] for x in local["entries"]], [0x12345678, 23])
+        self.assertEqual(usb.commands, [(5, 255, {"value": 0, "index": 0})] * 3)
+        for dev, spec in [({}, caps), (device, {}), ({**device, "mode": "SPL2"}, caps)]:
+            usb = Device()
+            with self.assertRaises(DeviceError):
+                status.usb_jobs(usb, dev, spec)
+            self.assertEqual(usb.commands, [])
+
+    def test_job_table_rejects_all_unexpected_lengths(self):
+        sample = {
+            "device": {
+                "model": "M2020 Series",
+                "mode": "SPL3,R000105",
+                "commands": ["SPL"],
+            },
+            "supplies": {"monitor_features": ["ExtendedJobTableCode"]},
+        }
+        for length in range(256):
+            if length == 75:
+                continue
+            result = sample.copy()
+            usb = Device(responses=[bytes(length)])
+            status.add_usb_jobs(usb, result)
+            self.assertEqual(result["unavailable"], ["usb_jobs"])
+            self.assertNotIn("usb_jobs", result)
+            self.assertEqual(len(usb.commands), 1)
+        for sentinel in (b"NOTSPPRT", b"MPS-MODE"):
+            result = sample.copy()
+            status.add_usb_jobs(Device(responses=[sentinel.ljust(75, b"\0")]), result)
+            self.assertNotIn("usb_jobs", result)
+        for err in (Missing(), Busy()):
+            with self.assertRaises(type(err)):
+                status.add_usb_jobs(Mock(control=Mock(side_effect=err)), sample)
+
     def test_status(self):
         usb = Device(states=[SLEEP])
         value = status.status(usb)
@@ -187,13 +245,14 @@ class StatusTest(unittest.TestCase):
         usb = Device(
             responses=[
                 (len(data) + 2).to_bytes(2, "big") + data,
-                b"CMD:SCR,AMPV;",
+                b"CMD:SCR,AMPV,CI_19;",
                 b"SPL Firmware Version@5.9;Other@PRIVATE;",
             ]
         )
         device = status.identity(usb)
         self.assertNotIn("PRIVATE", json.dumps(device))
-        self.assertEqual(device["extensions"], ["SCR", "AMPV"])
+        self.assertEqual(device["extensions"], ["SCR", "AMPV", "CI_19"])
+        self.assertEqual(device["country_index"], 19)
         self.assertEqual(device["firmware"], {"SPL": "5.9"})
         with self.assertRaises(DeviceError):
             status.identity(Device(responses=[b"\0\x04NO"]))
@@ -319,6 +378,24 @@ class StatusTest(unittest.TestCase):
 
 
 class UsageTest(unittest.TestCase):
+    def test_only_standard_current_service_codes(self):
+        codes = [b"S2-4110", b"11-2T11", b"S2-4110", b"PRIVATE", b"BAD!", b" C2-1110 "]
+        errors = (
+            b"<ERRORINFO><ERRORTYPE>STANDARD</ERRORTYPE><CURRENTERRORS>"
+            + b"".join(
+                b"<CURRENTERRORSTATUS><ERRORCODE>" + code + b"</ERRORCODE>"
+                b"<DETAIL>PRIVATE</DETAIL></CURRENTERRORSTATUS>"
+                for code in codes
+            )
+            + b"</CURRENTERRORS><HISTORY><ERRORCODE>M2-1116</ERRORCODE></HISTORY></ERRORINFO>"
+        )
+        mock = AMPV.replace(b"</AMPV>", errors + b"</AMPV>")
+        data = usage.parse(mock)
+        self.assertEqual(data["current_error_codes"], ["S2-4110", "11-2T11", "C2-1110"])
+        self.assertNotIn("PRIVATE", json.dumps(data))
+        for missing in (AMPV, mock.replace(b"STANDARD", b"OTHER")):
+            self.assertNotIn("current_error_codes", usage.parse(missing))
+
     def test_aggregate(self):
         prefix = struct.pack(">II", 0x1B910000, 6)
         usb = Device(responses=[prefix + struct.pack(">II", 1, len(AMPV)), AMPV])
@@ -518,6 +595,21 @@ class TransportTest(unittest.TestCase):
         ):
             desc = usb.link()
         self.assertEqual(desc["speed_mbps"], 480)
+        self.assertEqual(desc["interface_count"], 1)
+        self.assertEqual(desc["alternate_settings"], 0)
+        self.assertIs(desc["dfu_interface"], False)
+        for protocol in (1, 2):
+            extended = bytearray(config + bytes([9, 4, 1, 0, 0, 0xFE, 1, protocol, 0]))
+            extended[2] = len(extended)
+            with self.assertRaises(DeviceError):
+                usbio.link_info(extended, 3)
+            extended[4] = 2
+            link = usbio.link_info(extended, 3)
+            self.assertIs(link["dfu_interface"], True)
+            self.assertEqual(link["interface_count"], 2)
+            extended[4] = 1
+            extended[-7:-5] = bytes([0, 1])
+            self.assertEqual(usbio.link_info(extended, 3)["alternate_settings"], 1)
         self.assertEqual(desc["max_bus_current_ma"], 2)
         self.assertEqual(desc["input_packet_bytes"], 512)
         self.assertIs(desc["self_powered"], True)

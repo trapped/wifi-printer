@@ -164,10 +164,30 @@ class ArchiveCase(unittest.TestCase):
             self.assertEqual(self.archive.jobs({"state": "active"})["total"], 1)
             jobs.side_effect = None
             jobs.return_value = [PDF]
+            snapshot.return_value["usb_jobs"] = {
+                "occupied": 1,
+                "slots": 15,
+                "entries": [{"job_id": "private"}],
+            }
             self.assertEqual(reader.sync(), 15)
             self.assertEqual(reader.view()["contact"], "online")
+            self.assertEqual(reader.view()["sensor"]["usb_slots_used"], 1)
+            self.assertNotIn("private", json.dumps(reader.view()))
+            self.assertNotIn("usb_slots_used", self.archive.last())
+            for value in (16, False, 0, "1"):
+                snapshot.return_value["usb_jobs"]["occupied"] = value
+                reader.sync()
+                self.assertNotIn("usb_slots_used", reader.view()["sensor"])
+            snapshot.return_value["usb_jobs"] = {
+                "occupied": 0,
+                "slots": 15,
+                "entries": [],
+            }
+            reader.sync()
+            self.assertEqual(reader.view()["sensor"]["usb_slots_used"], 0)
             snapshot.return_value = dict(SENSOR, connected=False)
             reader.sync()
+            self.assertNotIn("usb_slots_used", reader.view()["sensor"])
             self.assertFalse(reader.view()["sensor"]["connected"])
             self.assertTrue(reader.view()["last"]["connected"])
 

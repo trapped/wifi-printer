@@ -9,7 +9,7 @@ import math
 import re
 import struct
 
-from .settings import xml
+from .settings import system_build, xml
 from .usbio import MAX_READ, DeviceError
 
 
@@ -50,6 +50,7 @@ def parse(data, identifiers=False):
         raise DeviceError("Unknown diagnostics document")
     result = {
         "diagnostics_version": _label(doc, "CurrentVersion"),
+        "system_firmware": system_build(doc.findtext("SystemFirmwareVersion")),
         "region": _label(doc, "country"),
         "country_index": _integer(doc, "CountryIndex", 255),
         "hardware_support": {
@@ -72,6 +73,23 @@ def parse(data, identifiers=False):
     }
     if identifiers:
         result["serial"] = doc.findtext("GeneralSerialNumber")
+    # Samsung Printer Diagnostics looks here for concurrent service codes.
+    # The printer can omit the entire list, even with ERRORTYPE present.
+    # Never export free-form descriptions, identifiers or historical logs.
+    errors = doc.find("ERRORINFO/CURRENTERRORS")
+    if result["error_format"] == "STANDARD" and errors is not None:
+        codes = []
+        for item in errors.iterfind("CURRENTERRORSTATUS/ERRORCODE"):
+            code = (item.text or "").strip()
+            if (
+                re.fullmatch(r"[0-9A-Z][0-9]-[0-9][0-9A-Z]{3}", code)
+                and code not in codes
+            ):
+                codes.append(code)
+            if len(codes) == 32:
+                break
+        if codes:
+            result["current_error_codes"] = codes
     toner = doc.find("Supplies/Toner[Color='K']")
     if toner is not None:
         model = toner.findtext("ModelID", "")

@@ -170,6 +170,15 @@ function render(data) {
     ["Printer region",usage.region],["Cartridge supplier",cart.supplier],
     ["Rated cartridge yield",unit(cart.capacity," pages")],["Toner dots used",unit(cart.used_dot_percent,"%")],
     ["USB connection",unit(data.link?.speed_mbps," Mb/s")]];
+  if (usage.current_error_codes?.length) {
+    extra.push(["Service codes at last counter read",usage.current_error_codes.join(", ")]);
+  }
+  if (data.usb_jobs) {
+    extra.push(["USB job slots occupied",data.usb_jobs.occupied+" of "+data.usb_jobs.slots]);
+    for (const entry of data.usb_jobs.entries) {
+      extra.push(["Printer slot "+entry.slot,entry.state+" ("+entry.code+")"]);
+    }
+  }
   if (data.last_button) extra.push(["Last panel event",data.last_button.event+" · "+new Date(data.last_button.at*1000).toLocaleTimeString()]);
   rows("details",extra);
   show("updated","Updated " + new Date(data.observed_at*1000).toLocaleTimeString());

@@ -1,6 +1,7 @@
 """M2026 status, class port bits and firmware-supplied diagnostics."""
 
 import re
+import struct
 import time
 
 from .settings import read_document, read_settings, xml
@@ -125,6 +126,63 @@ UNKNOWN = ("unknown", "other-warning", None, "Unrecognized printer status")
 IDLE = ("ready", "sleep", "toner-low", "toner-replace")
 READABLE = (*IDLE, "sleep-warning")
 
+# The M2020 Windows status monitor decodes the first four bytes of each
+# entry as a big-endian job ID and the fifth as a Samsung status code.
+# These IDs are independent of CUPS job numbers.
+JOB_STATES = {
+    1: "processing",
+    2: "completed",
+    3: "cancelled",
+    4: "saved",
+    5: "pending",
+    6: "account-error-start",
+    7: "account-error-end",
+    8: "preparing",
+}
+
+
+def has_usb_jobs(device, supplies):
+    return (
+        device.get("model") == "M2020 Series"
+        and supports(device, "SPL")
+        and "ExtendedJobTableCode" in supplies.get("monitor_features", ())
+    )
+
+
+def usb_jobs(usb, device, supplies, identifiers=False):
+    """Query the firmware table, never the adjacent job control operations."""
+    if not has_usb_jobs(device, supplies):
+        raise DeviceError("This device does not advertise the USB job table")
+    # GetJobTable uses a 255-byte buffer. The M2026 returns 15 five-byte
+    # records. Both setup fields must stay zero for this read.
+    raw = usb.control(0x05, 255, value=0, index=0)
+    if len(raw) != 75 or raw.startswith((b"NOTSPPRT", b"MPS-MODE")):
+        raise DeviceError("Unexpected USB job table reply")
+    entries = []
+    for slot, (job_id, code) in enumerate(struct.iter_unpack(">IB", raw), 1):
+        if not job_id and not code:
+            continue
+        entry = {"slot": slot, "code": code, "state": JOB_STATES.get(code, "unknown")}
+        if identifiers:
+            entry["job_id"] = job_id
+        entries.append(entry)
+    return {"slots": 15, "occupied": len(entries), "entries": entries}
+
+
+def add_usb_jobs(usb, sample, identifiers=False):
+    """Keep the other readings if an optional table read fails."""
+    device, supplies = sample.get("device", {}), sample.get("supplies", {})
+    if not has_usb_jobs(device, supplies):
+        return
+    try:
+        sample["usb_jobs"] = usb_jobs(usb, device, supplies, identifiers)
+    except (Busy, Missing):
+        raise
+    except DeviceError as exc:
+        sample["unavailable"] = [*sample.get("unavailable", ()), "usb_jobs"]
+        if isinstance(exc, TimedOut):
+            sample["diagnostics_timeout"] = True
+
 
 def decode_status(raw, port=None):
     if len(raw) != 8 or raw in (b"NOTSPPRT", b"MPS-MODE"):
@@ -240,11 +298,20 @@ def identity(usb):
     # Explicit selection excludes serial numbers, URLs and arbitrary fields.
     extra = _fields(usb.control(0xE0, 255, value=0x100), ":")
     fw = _fields(usb.control(0x56, 255, index=0x100), "@")
+    extensions = extra.get("CMD", "").split(",")
+    # Samsung's AMPV collector calls the CI_ extension the country index.
+    countries = [int(x[3:]) for x in extensions if re.fullmatch("CI_[0-9]{1,3}", x)]
     return {
         "model": fields["MDL"],
+        "id_status": fields.get("STATUS")
+        if fields.get("STATUS") in ("READY", "BUSY", "IDLE", "ERROR")
+        else None,
         "mode": fields.get("MODE"),
         "commands": fields.get("CMD", "").split(","),
-        "extensions": extra.get("CMD", "").split(","),
+        "extensions": extensions,
+        "country_index": countries[0]
+        if len(countries) == 1 and countries[0] <= 255
+        else None,
         "firmware": {
             k: fw[k + " Firmware Version"]
             for k in ("Main", "Engine", "SPL", "PCL5E", "PCL6", "PostScript")
@@ -281,8 +348,14 @@ def capabilities(usb):
         raise
     except DeviceError:
         accounting = None
+    auto = root.find("DeviceCapability/SoftwareInterfaceInfo/AutoConfiguration/USB")
     return {
         "job_accounting": accounting,
+        "auto_configuration_usb": (
+            {"TRUE": True, "FALSE": False}.get(auto.get("Support"))
+            if auto is not None
+            else None
+        ),
         "black_only": hw.find("Mono/Black") is not None,
         "laser": hw.find("Print[@type='Laser']") is not None,
         "trays": len(hw.findall("TraySpec/Tray")),
@@ -323,9 +396,10 @@ def inspect(usb, identifiers=False, *, current=None):
                 key for key, _ in probes[index:]
             )
             result["diagnostics_timeout"] = True
-            break
+            return result
         except DeviceError:
             result.setdefault("unavailable", []).append(name)
+    add_usb_jobs(usb, result, identifiers)
     return result
 
 

@@ -182,9 +182,13 @@ function drawStatus(c) {
     ["Print server", c.host],
     ["Print queue", c.queue_online ? "Online" : "Unavailable"],
     ["USB link", unit(d.link?.speed_mbps, " Mb/s")],
+    ...(c.sensor?.usb_slots_used == null
+      ? []
+      : [["USB job slots occupied", number(c.sensor.usb_slots_used) + " of 15"]]),
     ["Lifetime pages", number(usage.total)],
     ["Printer installed", date(usage.installed)],
     ["Firmware", fw.Main],
+    ...(fw.Engine ? [["Engine version", fw.Engine]] : []),
     ["SPL version", fw.SPL],
     ["Usage read", when(d.usage_at)],
   ]);

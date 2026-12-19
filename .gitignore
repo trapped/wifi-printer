@@ -3,6 +3,8 @@ target/
 dist/
 *.img
 *.img.xz
+*.hd
+M2020_V*.zip
 *.yaml
 !config.example.yaml
 *.yml

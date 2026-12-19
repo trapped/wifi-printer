@@ -116,6 +116,8 @@ The following diagnostics work with a directly connected printer or the Pi. Omit
 ```sh
 ./printer status --host lab-printer.local --watch
 ./printer jobs --host lab-printer.local
+./printer usb-jobs --host lab-printer.local
+./printer firmware --host lab-printer.local
 ./printer inspect --host lab-printer.local --json
 ./printer usage --host lab-printer.local
 ./printer settings --host lab-printer.local
@@ -125,7 +127,9 @@ The following diagnostics work with a directly connected printer or the Pi. Omit
 ```
 
 - **Status** reports power, toner and faults. `inspect` includes the USB link, cartridge types, firmware, counters, supported settings and hardware. `usage` splits ordinary prints from built-in reports and gives the cartridge installation date, average coverage and service counters. Rated life is a reference count. Actual wear can vary.
-- **Maintenance** lists firmware buttons and checks for cleaning controls without activating any of them. The tested M2026 provides three report buttons and no USB cleaning cycle. For marks that also appear on built-in reports, see [Samsung's cleaning guide](https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/maintenance_4.htm) and [print quality checks](docs/usb.md#print-quality).
+- **Printer memory** shows occupied slots in Samsung's [USB job table](docs/usb.md#usb-job-table) with `usb-jobs`. Use `jobs` for the CUPS queue and history. Older Pi images may lack the table reader.
+- **Firmware** compares the version fields returned by the printer. Add `--package FILE` for a local Samsung ZIP or `.hd`. Use `./printer firmware --offline --package FILE` to inspect just the file. See [firmware inspection and release notes](docs/firmware.md). This command cannot install firmware.
+- **Maintenance** lists firmware buttons without activating them. Samsung's [published firmware](docs/firmware.md#automatic-cleaning-in-the-published-firmware) has automatic cleaning stages. The tested M2026 advertised three report buttons and no manual USB cleaning control. For marks that also appear on built-in reports, see [Samsung's cleaning guide](https://printersetup.ext.hp.com/ts/manual/Samsung%20M2020%20Series/English/manual/maintenance_4.htm) and [print quality checks](docs/usb.md#print-quality).
 - **Wake** sends a page-free job to a sleeping printer. Ordinary print jobs do not require a separate wake call. `report` prints a built-in `configuration`, `supplies` or `usage` page. Over IPP the command returns a job receipt. Check the printer before retrying a report if a reply is lost.
 - **Panel events** are optional. Set `panel_events: true` in the YAML and use `./printer button --host lab-printer.local --watch` to read the last Print Screen event. The Pi never captures the screen or runs a command in response. Actual button presses still need verification.
 - **Home server** can run [driver/ipp.py](driver/ipp.py) as a standalone file using Python 3. Run `python3 ipp.py print file.pdf`, `python3 ipp.py job 12` or `python3 ipp.py status` for JSON results. Use `--host` with the Pi's DHCP address if the server does not resolve `.local`. Check freshness, `connected`, `state` and `reason` before using a reading. Missing data can mean the printer is busy or unreachable. See the [USB and JSON reference](docs/usb.md).

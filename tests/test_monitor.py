@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from driver import backend, control, ipp, monitor
-from driver.usbio import Busy, DeviceError, Missing
+from driver.usbio import Busy, DeviceError, Missing, TimedOut
 
 READY = {
     "connected": True,
@@ -145,6 +145,59 @@ class Monitor(unittest.TestCase):
 
     def data(self):
         return json.loads(self.snapshot.read_text())
+
+    def enable_table(self):
+        response = self.info.return_value
+        response["device"].update(
+            model="M2020 Series", mode="SPL3,R000105", commands=["SPL"]
+        )
+        response["supplies"] = {"monitor_features": ["ExtendedJobTableCode"]}
+        response["usb_jobs"] = {"slots": 15, "occupied": 0, "entries": []}
+        self.app.poll()
+        self.assertEqual(self.data()["usb_jobs"]["occupied"], 0)
+
+    def test_table_is_current_or_absent(self):
+        with patch.object(monitor.status, "usb_jobs") as read:
+            self.enable_table()
+            read.assert_not_called()
+            read.return_value = {
+                "slots": 15,
+                "occupied": 1,
+                "entries": [{"slot": 1, "code": 1, "state": "processing"}],
+            }
+            self.state.side_effect = lambda _: {**READY, "state": "printing"}
+            self.app.poll()
+            self.assertEqual(self.data()["usb_jobs"]["occupied"], 1)
+            self.conn.side_effect = Busy()
+            with patch.object(monitor, "present", return_value=True):
+                self.app.poll()
+            self.assertEqual(self.data()["state"], "transferring")
+            self.assertNotIn("usb_jobs", self.data())
+            self.conn.side_effect = None
+            self.state.side_effect = lambda _: {**READY, "state": "jam"}
+            self.app.poll()
+            self.assertNotIn("usb_jobs", self.data())
+            self.conn.side_effect = Missing()
+            self.app.poll()
+            self.assertNotIn("usb_jobs", self.data())
+            self.assertEqual(read.call_count, 1)
+            self.assertFalse(self.app.table_enabled)
+
+    def test_table_timeout_stops_queries_until_rescan(self):
+        self.enable_table()
+        with patch.object(monitor.status, "usb_jobs", side_effect=TimedOut()) as read:
+            self.app.poll()
+            self.assertTrue(self.data()["diagnostics_timeout"])
+            self.assertNotIn("usb_jobs", self.data())
+            self.assertEqual(self.data()["toner_percent"], 47)
+            self.clock += 29
+            self.app.poll()
+            read.assert_called_once()
+            self.clock += 2
+            self.app.poll()
+            self.assertEqual(self.data()["usb_jobs"]["occupied"], 0)
+            self.assertNotIn("diagnostics_timeout", self.data())
+            self.assertEqual(self.info.call_count, 2)
 
     def test_refresh_and_offline(self):
         self.assertEqual(self.app.poll(), 3)
@@ -307,6 +360,39 @@ class Monitor(unittest.TestCase):
 
 
 class Remote(unittest.TestCase):
+    def test_anonymous_remote_slot_view(self):
+        table = {
+            "slots": 15,
+            "occupied": 1,
+            "entries": [{"slot": 2, "code": 2, "job_id": 123456, "state": "UNTRUSTED"}],
+        }
+        args = argparse.Namespace(command="usb-jobs", host="lab-printer.local")
+        with (
+            patch.object(
+                ipp,
+                "remote_snapshot",
+                return_value={"connected": True, "usb_jobs": table},
+            ),
+            patch.object(control, "connect") as conn,
+        ):
+            view = control.request(args)
+            self.assertEqual(
+                view["entries"], [{"slot": 2, "code": 2, "state": "completed"}]
+            )
+            conn.assert_not_called()
+        for invalid in [
+            None,
+            {"slots": 15},
+            {**table, "slots": 15.0},
+            {**table, "occupied": True},
+            {**table, "entries": "bad"},
+            {**table, "entries": [None]},
+            {**table, "entries": [{"slot": 17, "code": 1}]},
+            {**table, "occupied": 2, "entries": table["entries"] * 2},
+        ]:
+            with self.assertRaises(DeviceError):
+                control.remote_jobs({"connected": True, "usb_jobs": invalid})
+
     def test_local_usb_warning_blocks_actions_but_allows_readout(self):
         usb = Mock()
         usb.control.side_effect = lambda cmd, *a, **kw: (
@@ -317,7 +403,9 @@ class Remote(unittest.TestCase):
             patch.object(control, "connect", return_value=nullcontext(usb)),
             patch.object(control.status, "require_support"),
             patch.object(
-                control.settings, "read_settings", return_value={"maintenance": controls}
+                control.settings,
+                "read_settings",
+                return_value={"maintenance": controls},
             ),
             patch.object(control.settings, "report") as report,
             patch.object(control.settings, "apply") as apply,

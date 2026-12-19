@@ -5,6 +5,7 @@ XML, report buttons or USB commands. Device-supplied limits can only narrow the
 ranges that were verified on this model.
 """
 
+import datetime
 import re
 from dataclasses import dataclass
 from xml.etree import ElementTree as ET
@@ -117,6 +118,37 @@ def xml(data, root):
     return tree
 
 
+def system_build(raw):
+    """Keep only an M2020 build tag and date from IDS or usage XML."""
+    value = " ".join((raw or "").split()).removeprefix("M2020_")
+    match = re.fullmatch(
+        r"V[0-9](?:\.[0-9]{2}){3} ([A-Z]{3})-([0-9]{2})-([0-9]{4})", value
+    )
+    if not match:
+        return None
+    month, day, year = match.groups()
+    # Firmware tags use English month names regardless of the host locale.
+    months = [
+        "JAN",
+        "FEB",
+        "MAR",
+        "APR",
+        "MAY",
+        "JUN",
+        "JUL",
+        "AUG",
+        "SEP",
+        "OCT",
+        "NOV",
+        "DEC",
+    ]
+    try:
+        datetime.date(int(year), months.index(month) + 1, int(day))
+    except ValueError:
+        return None
+    return value
+
+
 def read_document(usb, code):
     if code not in (0xF4, 0xF5):
         raise ValueError("Unknown device document")
@@ -156,7 +188,8 @@ def maintenance(info):
 
 def read_settings(usb):
     info = read_document(usb, 0xF5).find("IDSInfo")
-    if info is None or info.find("About[@MDL='M2020 Series']") is None:
+    about = info.find("About[@MDL='M2020 Series']") if info is not None else None
+    if about is None:
         raise DeviceError("No matching M2020 settings document")
     current, factory, limits = {}, {}, {}
     for key, field in FIELDS.items():
@@ -194,6 +227,7 @@ def read_settings(usb):
         if info.find(f"Information/System/{cmd}[@TYPE='BUTTON']") is not None
     ]
     return {
+        "system_firmware": system_build(about.get("OSVERSION")),
         "current": current,
         "factory": factory,
         "limits": limits,

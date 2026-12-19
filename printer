@@ -61,7 +61,7 @@ image() {
 }
 case "${1:-help}" in
     print|job|jobs) exec python3 -m driver.ipp "$@" ;;
-    status|inspect|usage|settings|maintenance|configure|report|wake|button|icon|link)
+    status|inspect|firmware|usb-jobs|usage|settings|maintenance|configure|report|wake|button|icon|link)
         exec python3 -m driver.control "$@" ;;
     align) shift; exec scripts/align "$@" ;;
     duplex) shift; exec scripts/duplex "$@" ;;
@@ -96,6 +96,8 @@ case "${1:-help}" in
 ./printer print FILE.pdf [--quality draft|normal|high] [--copies N] [--host lab-printer.local]
 ./printer job NUMBER [--host lab-printer.local]
 ./printer jobs [--host lab-printer.local]
+./printer usb-jobs [--host lab-printer.local] [--json]   (firmware slots)
+./printer firmware [--host lab-printer.local] [--package FILE] [--offline] [--json]
 ./printer status|inspect|link|usage|settings|maintenance|wake|button [--host lab-printer.local] [--json]
 ./printer configure name=value ... [--apply]     (local USB)
 ./printer report configuration|supplies|usage [--host lab-printer.local]   (uses paper)

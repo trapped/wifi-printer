@@ -11,7 +11,7 @@ from pathlib import Path
 
 from driver import ipp
 
-from .storage import ACTIVE, clean_device
+from .storage import ACTIVE, clean_device, integer
 
 AVAHI = Path("/run/avahi-daemon/socket")
 EXPECTED = (
@@ -88,13 +88,22 @@ class Monitor:
             except EXPECTED:
                 pass
             try:
-                sample = clean_device(ipp.remote_snapshot(target), "pi")
+                raw = ipp.remote_snapshot(target)
+                sample = clean_device(raw, "pi")
                 # The Zero has no battery-backed clock. remote_snapshot
                 # already validates freshness against the Pi's HTTP Date.
                 if abs(sample["observed_at"] - time.time()) > 90:
                     sample["observed_at"] = int(time.time())
                 if sample["connected"]:
                     result["last"] = self.archive.record(sample)
+                    # Slot occupancy is transient. Never archive it or turn
+                    # firmware identifiers into duplicate IPP jobs.
+                    table = raw.get("usb_jobs")
+                    if isinstance(table, dict) and integer(table.get("slots")) == 15:
+                        used = integer(table.get("occupied"), maximum=15)
+                        rows = table.get("entries")
+                        if isinstance(rows, list) and used == len(rows):
+                            sample["usb_slots_used"] = used
                 result["sensor"] = sample
                 result["contact"] = (
                     "online" if result["queue_online"] else "sensor-only"

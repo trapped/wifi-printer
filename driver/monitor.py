@@ -55,6 +55,7 @@ class Monitor:
 
     def disconnect(self):
         self.details = {}
+        self.table_enabled = False
         self.last_button = None
         self.full_scan_at = 0
         self.after_job_at = 0
@@ -72,11 +73,16 @@ class Monitor:
     def update(self, usb, now):
         sample = status.status(usb)
         state = sample["state"]
+        scanned = False
         if state not in status.READABLE:
             self.rescan = True
         else:
             if now >= self.full_scan_at:
                 info = status.inspect(usb, current=sample)
+                scanned = True
+                self.table_enabled = "usb_jobs" in info
+                if self.table_enabled:
+                    sample["usb_jobs"] = info["usb_jobs"]
                 self.details.clear()
                 for key in (
                     "device",
@@ -169,6 +175,20 @@ class Monitor:
                 except DeviceError:
                     pass
         sample.update(self.details)
+        # A table belongs to this poll only. Never reuse an earlier empty
+        # table while the backend owns USB or the printer is unavailable.
+        if (
+            self.table_enabled
+            and not scanned
+            and not self.failures
+            and state in (*status.READABLE, "printing", "warming")
+        ):
+            status.add_usb_jobs(usb, sample)
+            if "usb_jobs" not in sample:
+                # Retry only on the next inventory scan.
+                self.table_enabled = False
+                if sample.get("diagnostics_timeout"):
+                    self.back_off(now)
         if sample.get("diagnostics_timeout") and state in ("ready", "sleep"):
             # The control endpoint can keep returning "ready" while the data
             # path is unresponsive. Preserve real engine and paper faults.
