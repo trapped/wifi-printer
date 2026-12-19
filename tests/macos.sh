@@ -30,6 +30,10 @@ address=$(docker port "$server" 631/tcp)
 [[ $address =~ ^127\.0\.0\.1:[0-9]+$ ]]
 path="/printers/$queue"
 uri="ipp://$address$path"
+# Docker's port forwarder can accept a connection and close it without a
+# response while cupsd starts. Wait for the queue inside the container.
+docker exec "$server" curl -fs --retry 5 --retry-all-errors \
+    "http://localhost:631$path" -o /dev/null
 curl --noproxy '*' --retry 5 --retry-connrefused -fsS "http://$address$path" >"$tmp/page"
 grep -Fq "$queue" "$tmp/page"
 /usr/bin/ipptool -t "$uri" get-printer-attributes.test

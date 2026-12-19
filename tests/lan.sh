@@ -63,4 +63,32 @@ finally:
     subprocess.run(["cancel", "-a", "M2026"], check=True)
 wait_for_lock(False)
 print("Stock USB backend, lock, offline detection and cancellation passed.")
+assert Monitor({}, False).poll() == 5
+PY
+
+# Exercise the two first-boot commands against a real queue with no USB
+# hardware. An offline exit code with a fresh reading proves the Pi answered.
+docker run --rm -i --platform linux/arm64 -e addr="$addr" "$tag" python3 - <<'PY'
+import json
+import os
+import subprocess
+import time
+
+host = os.environ["addr"]
+status = subprocess.run(
+    ["./printer", "status", "--host", host, "--json"], stdout=subprocess.PIPE
+)
+assert status.returncode == 1
+reading = json.loads(status.stdout)
+assert reading["connected"] is False and reading["state"] == "offline"
+assert reading["device_settings"] == "unchanged"
+for _ in range(30):
+    rows = json.loads(subprocess.check_output(["./printer", "jobs", "--host", host]))
+    if any(row.get("format") == "application/vnd.cups-command"
+           and row["state"] == "completed" for row in rows):
+        break
+    time.sleep(0.2)
+else:
+    raise AssertionError("Missing status refresh in IPP history")
+print("First-boot status and command history passed with the printer unplugged.")
 PY

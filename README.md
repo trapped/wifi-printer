@@ -71,7 +71,7 @@ You can power up the Zero before the OTG adapter arrives. From a Mac on the same
 ./printer status --host lab-printer.local --json
 ```
 
-An empty job list confirms the queue answered. A fresh status reading with `connected: false` means the Zero is responding but cannot see the Samsung. Check the OTG port, cable and printer power. Once `connected` is true, check the state and toner reading. Power save is normal. If neither page opens, try the Zero's DHCP address in place of `lab-printer.local`.
+The queue can return an empty list or a completed `application/vnd.cups-command` status check before the first print. A fresh `"connected": false` reading means the Zero is responding but cannot see the Samsung. The status command exits with code 1 in that case. Check the OTG port, cable and printer power. Once `connected` is true, check the state and toner reading. Power save is normal. If neither page opens, try the Zero's DHCP address in place of `lab-printer.local`.
 
 ## Print
 
