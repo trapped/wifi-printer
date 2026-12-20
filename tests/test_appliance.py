@@ -23,7 +23,8 @@ wifi:
 """
 
     def test_keyfile(self):
-        host, wifi, printer = parse(self.good)
+        host, wifi, printer, dashboard = parse(self.good)
+        self.assertIsNone(dashboard)
         self.assertEqual(printer, {"printer": {}, "panel_events": False})
         self.assertEqual(host, "my-printer")
         out = keyfile(wifi)
@@ -41,7 +42,7 @@ printer:
   black_density: -5
   toner_alert_percent: 8
 """
-        _, wifi, policy = parse(self.good + extra)
+        _, wifi, policy, _ = parse(self.good + extra)
         self.assertIs(policy["panel_events"], True)
         self.assertEqual(
             policy["printer"],
@@ -69,6 +70,30 @@ printer:
         ]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 parse(self.good + bad)
+
+    def test_dashboard_is_separate_from_wifi_and_usb(self):
+        baseline = parse(self.good)
+        with_desk = parse(self.good + "dashboard_host: desk.example.test\n")
+        self.assertEqual(with_desk[:3], baseline[:3])
+        self.assertEqual(with_desk[3], "desk.example.test")
+        for value in [
+            "true",
+            "[]",
+            "host",
+            "a..b",
+            "a.-b",
+            "a.b-",
+            "user@host.example",
+            "https://a.example/",
+            "a.example:8080",
+            "a.example/x",
+            "a.example#x",
+            '"a.example\\nListen 123"',
+            "a" * 64 + ".example",
+            "abcde." * 40 + "com",
+        ]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse(self.good + "dashboard_host: " + value)
 
     def test_prepared_psk(self):
         baseline = keyfile(parse(self.good)[1])
@@ -127,7 +152,7 @@ MaxLogSize 0
             "Port 631",
             "Browsing Yes",
             "BrowseLocalProtocols dnssd",
-            "BrowseDNSSDSubTypes _cups,_print,_universal",
+            "BrowseDNSSDSubTypes _print,_universal",
             "WebInterface Yes",
             "DefaultShared Yes",
             "PreserveJobFiles No",
@@ -135,8 +160,26 @@ MaxLogSize 0
             self.assertEqual(config.splitlines().count(line), 1)
         self.assertIn("Allow @LOCAL", config)
         self.assertNotIn("Allow @LOCAL", config.split("<Location /admin>")[1])
+        self.assertNotIn("_cups", config)
+        self.assertNotIn("PrinterWebPage", config)
+
+    def test_dashboard_and_scoped_vpn_alias(self):
+        config = configure(self.stock, "desk.example.test")
+        line = (
+            "PrinterWebPage https://desk.example.test/\nServerAlias desk.example.test\n"
+        )
+        self.assertEqual(config.count(line), 1)
+        self.assertEqual(configure(self.stock), config.replace(line, ""))
+        with self.assertRaises(ValueError):
+            configure(self.stock, "desk.example.test\nListen 123")
 
     def test_missing_or_conflicting_discovery_defaults(self):
+        for duplicate in (
+            " BrowseDNSSDSubTypes _cups",
+            "printerwebpage https://other/",
+        ):
+            with self.assertRaises(ValueError):
+                configure(self.stock + duplicate)
         for setting in ("Browsing", "WebInterface"):
             for bad in (
                 self.stock.replace(setting + " No", ""),

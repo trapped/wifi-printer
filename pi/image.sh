@@ -34,7 +34,19 @@ put() {
 }
 read_file /etc/hosts | sed "s/raspberrypi/$(cat hostname)/g" >hosts
 grep -qw "$(cat hostname)" hosts
-read_file /usr/share/cups/cupsd.conf.default | python3 /work/pi/cups.py >cupsd.conf
+# The scheduler uses private libcups APIs. A cached Pi OS base may
+# predate the source used by a fresh build of the Docker tools.
+version=$(read_file /var/lib/dpkg/status | awk '
+    /^Package: / { cups = ($2 == "cups-daemon") }
+    cups && /^Version: / { print $2 }')
+if [[ ${version%%+b[0-9]*} != "$(cat /usr/lib/m2026/cups-version)" ]]; then
+    echo "CUPS version mismatch ($version). Rebuild the Pi OS base and tools together." >&2
+    exit 1
+fi
+put /usr/sbin/cupsd /usr/sbin/cupsd 755
+web=()
+if [[ -s dashboard ]]; then web=("$(cat dashboard)"); fi
+read_file /usr/share/cups/cupsd.conf.default | python3 /work/pi/cups.py "${web[@]}" >cupsd.conf
 # Per-card identity prevents systemd's first-boot preset pass from enabling
 # interactive user setup or SSH. Never reuse personalized images across Pis.
 tr -d '-' </proc/sys/kernel/random/uuid >machine-id

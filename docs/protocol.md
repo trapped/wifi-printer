@@ -21,6 +21,18 @@ Measurements came from local offline runs of the installed Mac `rastertosec` fil
 - The band record starts with `0c`, absolute band index, width in pixels, height 128, codec `11` and a 32-bit payload length including the checksum. These multibyte fields are big-endian. White bands are omitted. Each packed byte is MSB first, zero marks black. Bytes are stored at `column * 128 + row`.
 - Inside the payload, the signature `0x09abcdef`, literal prefix length and 64 16-bit back-reference distances are little-endian. The prefix contains 128 raw bytes. Subsequent low tags are literal runs of 1–128 bytes. High tags encode lengths 3–514 and a six-bit distance index. The final big-endian 32-bit sum covers the payload bytes. Page termination is byte `01` and the copy count.
 
+## Driverless discovery
+
+The Zero runs a single CUPS queue at `/printers/M2026`. CUPS registers both IPP and IPPS with the `_print` and `_universal` subtypes through Avahi. The queue stays discoverable during USB sleep. Its UUID, URF values, formats and supply levels come from the running scheduler.
+
+Two independent compatibility problems showed up in macOS tests. The `_cups` subtype made Add Printer classify the queue as **Bonjour Shared** and select Generic PostScript. Removing that subtype corrected the UI, but the `printer-type` TXT key still made Apple's CUPS client append `?snmp=false` to the printer URI. The scheduler returned `client-error-not-found` for that name. Omitting both CUPS sharing markers let the same client read A4, grayscale, PDF and Apple Raster capabilities from the correct URI.
+
+[The scheduler patch](../pi/cups-airprint.patch) keeps the TXT key tied to the CUPS subtype. It also lets a configured dashboard replace both the Bonjour `adminurl` and the IPP `printer-more-info` link. The printer URL, print data and access rules stay on the Pi. The optional `ServerAlias` is limited to the configured dashboard hostname for requests relayed over WireGuard. No dashboard certificate or private key goes on the card.
+
+The builder checks the Raspberry Pi archive keyring against a pinned digest, uses APT's signed source index and builds the scheduler with Raspberry Pi OS's packaging configuration. The image build checks the installed scheduler package version before replacing its binary. Refresh the tools and OS base together when CUPS changes. Installing a stock scheduler over this one will restore upstream discovery behavior.
+
+With the example home dashboard configured, run `bash tests/airprint.sh lab-printer desk.example.test` on a Wi-Fi client. It compares both Bonjour registrations with the actual printer capabilities and checks three formats using Validate-Job. No document is submitted. The [macOS integration test](../tests/bonjour.c) replays the test server's TXT keys on a local-only interface and connects with the native CUPS API. It creates no permanent printer and makes no changes to the LAN.
+
 ## Verification and limits
 
 - One 600 dpi A4 calibration page went through the ARM64 Linux filter and the Mac's existing USB queue in raw mode. The printer returned to idle. The laptop camera confirmed ejection and the visible title, gray ramp and type samples. The stream was 95,166 bytes with SHA-256 `ba2b0aa8c33fce3cc4d4728db684af269e8f0223dfc475335ed7241f519ad800`. Future renderer or font updates may change these bytes.

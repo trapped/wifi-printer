@@ -9,6 +9,7 @@ from pathlib import Path
 import yaml
 
 from driver.settings import validate
+from pi.cups import dashboard_url
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -30,6 +31,7 @@ def parse(raw):
         ) from None
     if not isinstance(config, dict) or config.keys() - {
         "hostname",
+        "dashboard_host",
         "wifi",
         "printer",
         "panel_events",
@@ -88,10 +90,13 @@ def parse(raw):
     panel = config.get("panel_events", False)
     if type(panel) is not bool:
         raise ValueError("panel_events must be true or false")
+    dashboard = config.get("dashboard_host")
+    dashboard_url(dashboard)
     return (
         host,
         wifi,
         {"printer": validate(config.get("printer", {})), "panel_events": panel},
+        dashboard,
     )
 
 
@@ -130,7 +135,7 @@ method=auto
 
 if __name__ == "__main__":
     try:
-        host, wifi, printer = parse(sys.stdin.buffer.read(8193))
+        host, wifi, printer, dashboard = parse(sys.stdin.buffer.read(8193))
     except ValueError as exc:
         sys.exit(f"Configuration error — {exc}")
     if "--write" in sys.argv:
@@ -138,6 +143,7 @@ if __name__ == "__main__":
         Path("country").write_text(wifi["country"])
         Path("wifi").write_text(keyfile(wifi))
         Path("device.json").write_text(json.dumps(printer))
+        Path("dashboard").write_text(dashboard or "")
     if printer["printer"]:
         print(
             "Persistent USB settings requested:", ", ".join(sorted(printer["printer"]))

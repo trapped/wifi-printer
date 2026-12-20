@@ -32,8 +32,7 @@ for attr in 'iso_a4_210x297mm' 'iso_a6_105x148mm' 'iso_c6_114x162mm' 'custom_min
             '600dpi,1200dpi' 'one-sided' 'image/urf' 'image/pwg-raster' 'draft,normal,high'; do
     grep -Fq "$attr" /tmp/attrs
 done
-avahi-browse -rpt _ipp._tcp >/tmp/services
-grep -F ";$(hostname).local;" /tmp/services | grep -F 'rp=printers/M2026' | grep 'URF=' >/dev/null
+bash tests/airprint.sh "$(hostname)" desk.example.test
 for fmt in urf pwg-raster; do
     cupsfilter -p /etc/cups/ppd/M2026.ppd -m "image/$fmt" /output/proof.pdf >"/output/proof.$fmt" 2>/tmp/render.log
 done

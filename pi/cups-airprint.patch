@@ -1,0 +1,47 @@
+M2026 appliance change to the Debian CUPS scheduler (Apache-2.0).
+Allow cupsd.conf to set one public printer web page for both Bonjour and
+IPP, independent of the transport, while retaining the stock fallback.
+Publish the CUPS-specific printer-type TXT only for the _cups subtype.
+Do not redirect print requests or expose /admin.
+
+--- a/scheduler/conf.h
++++ b/scheduler/conf.h
+@@ -101 +101,3 @@
+-			*ServerAdmin		VALUE(NULL),
++			*PrinterWebPage		VALUE(NULL),
++					/* Optional dashboard for this appliance */
++			*ServerAdmin		VALUE(NULL),
+--- a/scheduler/conf.c
++++ b/scheduler/conf.c
+@@ -127,2 +127,3 @@
+   { "RootCertDuration",		&RootCertDuration,	CUPSD_VARTYPE_TIME },
++  { "PrinterWebPage",		&PrinterWebPage,	CUPSD_VARTYPE_STRING },
+   { "ServerAdmin",		&ServerAdmin,		CUPSD_VARTYPE_STRING },
+@@ -583,2 +584,3 @@
+   cupsdClearString(&ServerName);
++  cupsdClearString(&PrinterWebPage);
+   cupsdClearString(&ServerAdmin);
+--- a/scheduler/dirsvc.c
++++ b/scheduler/dirsvc.c
+@@ -388 +388 @@
+-  keyvalue[count++][1] = adminurl_str;
++  keyvalue[count++][1] = PrinterWebPage ? PrinterWebPage : adminurl_str;
+@@ -508,4 +508,7 @@
+-  snprintf(type_str, sizeof(type_str), "0x%X", p->type | CUPS_PRINTER_REMOTE);
+-
+-  keyvalue[count  ][0] = "printer-type";
+-  keyvalue[count++][1] = type_str;
++  /* macOS treats printer-type as a request for the CUPS share URI. */
++  if (DNSSDSubTypes && strstr(DNSSDSubTypes, "_cups"))
++  {
++    snprintf(type_str, sizeof(type_str), "0x%X", p->type | CUPS_PRINTER_REMOTE);
++    keyvalue[count  ][0] = "printer-type";
++    keyvalue[count++][1] = type_str;
++  }
+--- a/scheduler/ipp.c
++++ b/scheduler/ipp.c
+@@ -4971,3 +4971,3 @@
+     httpAssembleURIf(HTTP_URI_CODING_ALL, uri, sizeof(uri), is_encrypted ? "https" : "http", NULL, con->clientname, con->clientport, (printer->type & CUPS_PRINTER_CLASS) ? "/classes/%s" : "/printers/%s", printer->name);
+-    ippAddString(con->response, IPP_TAG_PRINTER, IPP_TAG_URI, "printer-more-info", NULL, uri);
++    ippAddString(con->response, IPP_TAG_PRINTER, IPP_TAG_URI, "printer-more-info", NULL, PrinterWebPage ? PrinterWebPage : uri);
+   }

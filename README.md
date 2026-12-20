@@ -21,6 +21,8 @@ Use an 8 GB or larger microSD, a reliable card reader, and a Mac with Apple sili
 
    If you already have the WPA2 key derived for this exact SSID, replace the `password` field with `psk` and quote its 64 hexadecimal digits. This key grants network access. Protect it like a password.
 
+   For this home's Print Desk and WireGuard relay, set `dashboard_host: desk.example.test` at the top level. This sets **Show Printer Web Page** to the HTTPS dashboard and accepts that exact host on the printer. Omit the setting for a standalone Pi with the built-in CUPS page. Printing at home works independently of the dashboard and VPN.
+
    **For unattended printing**, consider adding the following to the top level of `config.yaml`. The tested printer sleeps after one minute and has a separate two-hour automatic shutoff timer. A normal job wakes it from sleep. If it switches off completely and drops off USB, someone has to press Power.
 
    ```yaml
@@ -75,10 +77,21 @@ The queue can return an empty list or a completed `application/vnd.cups-command`
 
 ## Print
 
-- **iPhone, iPad and Mac** — choose the shared printer in AirPrint. On macOS you can add it under System Settings → Printers & Scanners. A saved USB queue on the Mac points at the cable, so select the newly discovered network queue.
+- **iPhone and iPad** — on home Wi-Fi, choose Print → Printer → **Samsung Xpress M2026**. No VPN or Samsung app is required. The printer information screen can also show the black toner level.
+- **Mac** — open System Settings → Printers & Scanners → Add Printer. Select **Samsung Xpress M2026 @ lab-printer** with kind **Bonjour**. Leave **Use** on the automatically selected model or AirPrint. On the tested Mac the driverless choice shows the model name. If the kind is **Bonjour Shared** or the driver says **Generic PostScript Printer**, close the dialog and check the Pi image and discovery records below. The old USB queue only works with a cable attached to that Mac.
 - **Android** — enable the default print service and choose the discovered printer.
 - **Windows and Linux** — use IPP discovery or add the URL above. Replace `lab-printer.local` with your chosen hostname or the Pi's DHCP address if multicast DNS is unavailable.
 - **Queue and jobs** — open [the printer page](http://lab-printer.local:631/printers/M2026). Check job state there or use the commands below. The server can queue work while the printer is disconnected.
+
+### Away from home
+
+Connect WireGuard with the home DNS resolver. The home server relays IPP to the same Pi queue at `ipp://desk.example.test:631/printers/M2026`. The VPN address is `ipp://172.20.50.1:631/printers/M2026`. The home server exposes this port only on its WireGuard interface. Keep port 631 closed on the internet router.
+
+The private DNS zone publishes **Samsung Xpress M2026 VPN** for clients that browse `example.test`. Visibility of the VPN entry depends on the client's DNS search domains. A LAN printer saved with a `.local` address uses local multicast discovery. The VPN entry is a separate route to the same queue. [Print Desk](https://desk.example.test/) requires the home VPN, its DNS and the home certificate authority. The [live device page](http://lab-printer.local:631/m2026.html) works on Wi-Fi without WireGuard.
+
+### Command line
+
+The commands below use home Wi-Fi. Over WireGuard use `./printer print document.pdf --host desk.example.test` or replace `lab-printer.local` with `desk.example.test` in the CUPS commands.
 
 ```sh
 ./printer print document.pdf --quality normal   # returns a JSON job receipt

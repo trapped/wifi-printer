@@ -7,6 +7,7 @@ umask 077
 tag=$1
 tmp=$(mktemp -d)
 queue="Capture-$(uuidgen)"
+host="m2026test$(uuidgen | tr -d - | tr A-F a-f)"
 server=
 cleanup() {
     if [[ -n $server ]]; then docker stop -t 2 "$server" >/dev/null || true; fi
@@ -18,7 +19,7 @@ if xcrun --find swiftc >/dev/null 2>&1; then
     "$tmp/hub-tests"
     swiftc scripts/alignment/*.swift -o "$tmp/align"
 fi
-server=$(docker run --rm --platform linux/arm64 --hostname lab-printer -d \
+server=$(docker run --rm --platform linux/arm64 --hostname "$host" -d \
     -p 127.0.0.1::631 -e queue="$queue" "$tag" bash -ec '
     sed -i "s/<DefaultPrinter M2026>/<DefaultPrinter $queue>/" /etc/cups/printers.conf
     mv /etc/cups/ppd/M2026.ppd "/etc/cups/ppd/$queue.ppd"
@@ -30,6 +31,9 @@ if [ "$#" -eq 6 ]; then cat "$6"; else cat; fi >"$dest.part"
 mv "$dest.part" "$dest.spl"
 BACKEND
     chmod 700 /usr/lib/cups/backend/usb
+    mkdir -p /run/dbus
+    dbus-daemon --system --fork
+    avahi-daemon --daemonize --no-chroot
     exec cupsd -f')
 address=$(docker port "$server" 631/tcp)
 [[ $address =~ ^127\.0\.0\.1:[0-9]+$ ]]
@@ -42,6 +46,14 @@ docker exec "$server" curl -fs --retry 5 --retry-all-errors \
 curl --noproxy '*' --retry 5 --retry-connrefused -fsS "http://$address$path" >"$tmp/page"
 grep -Fq "$queue" "$tmp/page"
 /usr/bin/ipptool -t "$uri" get-printer-attributes.test
+if xcrun --find clang >/dev/null 2>&1; then
+    xcrun clang -Wall -Werror tests/bonjour.c -lcups -o "$tmp/bonjour"
+    docker exec "$server" ippfind -T 4 _ipp._tcp,_universal --local \
+        --txt-rp "^printers/$queue$" --exec /usr/bin/env \; \
+        | sed -n 's/^IPPFIND_TXT_//p' >"$tmp/txt"
+    grep -q '^URF=' "$tmp/txt"
+    "$tmp/bonjour" "$host" "${address##*:}" "$path" <"$tmp/txt"
+fi
 docker exec "$server" driverless "ipp://localhost:631$path" >"$tmp/client.ppd"
 docker exec "$server" gs -q -dBATCH -dNOPAUSE -sDEVICE=pdfwrite -sOutputFile=- tests/proof.ps >"$tmp/proof.pdf"
 # The temporary client PPD contains only attributes learned from IPP.

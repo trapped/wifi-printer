@@ -1,4 +1,7 @@
 hostname: lab-printer          # The printer will appear at lab-printer.local
+# Optional HTTPS dashboard and private IPP relay hostname.
+# Leave commented out to keep the local CUPS page.
+# dashboard_host: desk.example.test
 wifi:
   country: "GB"             # Two-letter regulatory country code
   ssid: "Your 2.4 GHz network"
