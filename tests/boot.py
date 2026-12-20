@@ -68,14 +68,35 @@ def wait_for(marker, timeout):
     )
 
 
+phase = sys.argv[1]
+if phase == "before":
+    checks = [
+        "grep -qx 'BrowseDNSSDSubTypes _cups,_print,_universal' /etc/cups/cupsd.conf",
+        'test "$(systemctl is-enabled ssh.service)" = masked',
+        "ipptool -tv ipp://localhost:631/printers/M2026 get-printer-attributes.test >/tmp/info && grep 'printer-uuid (uri)' /tmp/info >/root/original-uuid",
+        "sha256sum /etc/NetworkManager/system-connections/printer.nmconnection /etc/machine-id /etc/m2026.json /usr/lib/cups/filter/rastertom2026 /usr/lib/cups/backend/m2026 /boot/firmware/cmdline.txt >/root/baseline",
+        "ssh-keygen -q -t ed25519 -N '' -f /root/test && cp /root/test.pub /boot/firmware/test.pub",
+        "sync",
+    ]
+elif phase == "after":
+    checks.remove("! systemctl is-active --quiet ssh")
+    checks.insert(
+        checks.index("ip addr add 192.0.2.10/24 dev testlan") + 1,
+        "bash /boot/firmware/guest-ssh.sh",
+    )
+
 with subprocess.Popen(
-    sys.argv[1:],
+    sys.argv[2:],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     stderr=subprocess.STDOUT,
 ) as vm:
     try:
-        print("Booting the 512 MiB ARM64 guest…", flush=True)
+        print(f"Booting the 512 MiB ARM64 guest ({phase})…", flush=True)
+        if phase == "apply":
+            wait_for(b"M2026 AirPrint update verified.", 300)
+            wait_for(b"reboot: Restarting system", 90)
+            sys.exit(0)
         wait_for(b"Started cups.service", 300)
         for i, check in enumerate(checks):
             print("Checking", check, flush=True)
@@ -83,6 +104,12 @@ with subprocess.Popen(
             vm.stdin.write(line.encode())
             vm.stdin.flush()
             wait_for(f"PASS_{i}".encode(), 120)
+        if phase == "before":
+            vm.stdin.write(b"systemctl poweroff\n")
+            vm.stdin.flush()
+            # QEMU's Pi 3 model has no emulated power switch.
+            wait_for(b"Power off not available", 120)
+            sys.exit(0)
         print(
             "Guest boot, SD expansion, Wi-Fi profile, DNS-SD, IPP and rendering passed."
         )

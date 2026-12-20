@@ -71,6 +71,26 @@ case "${1:-help}" in
     check) build; validate ;;
     prepare) build; prepare ;;
     image) build; image ;;
+    ssh) exec python3 -m scripts.update_card --ssh ;;
+    update|update-card)
+        access=()
+        if [[ $1 == update-card ]]; then
+            if [[ $# != 2 ]] && [[ $# != 3 || $3 != --enable-ssh ]]; then
+                echo 'Usage: ./printer update-card /Volumes/bootfs [--enable-ssh]' >&2; exit 1
+            fi
+            [[ $OSTYPE == darwin* && -d $2 ]] || { echo 'Mount bootfs on the Mac first.' >&2; exit 1; }
+            if [[ ${3:-} == --enable-ssh ]]; then
+                key=$(python3 -m scripts.update_card --public)
+                access=("$key")
+            fi
+            operation=(--stage "$2")
+        else
+            [[ $# == 1 ]] || { echo 'Usage: ./printer update' >&2; exit 1; }
+            operation=(--send)
+        fi
+        build
+        run --network none -i "$tag" python3 -m scripts.update_card --build "${access[@]}" <"$config" |
+            python3 -m scripts.update_card "${operation[@]}" ;;
     flash)
         if [[ $# != 2 ]] && [[ $# != 3 || $3 != --mac-dialog || $OSTYPE != darwin* ]]; then
             echo 'Usage: ./printer flash DEVICE [--mac-dialog]' >&2; exit 1
@@ -79,9 +99,18 @@ case "${1:-help}" in
         build; image
         exec python3 scripts/flash.py --expected-device "$device" "${@:2}" ;;
     boot-test)
+        if [[ $# != 1 && ( $# != 2 || $2 != --update ) ]]; then
+            echo 'Usage: ./printer boot-test [--update]' >&2; exit 1
+        fi
         build; prepare
         docker build --platform linux/arm64 --target emulator -t local/m2026:emulator .
-        run --network none -v "$PWD/$system:/system.img.xz:ro" local/m2026:emulator bash tests/boot.sh ;;
+        if [[ ${2:-} == --update ]]; then
+            # Only the previous appliance sources. Never pass a personal image or key.
+            git archive 6f32dfbd5f178aa3a4c08fd64d76a10f5204cd2d pi driver/ppd.py driver/paper.csv |
+                run --network none -i -v "$PWD/$system:/system.img.xz:ro" local/m2026:emulator bash tests/boot.sh --update
+        else
+            run --network none -v "$PWD/$system:/system.img.xz:ro" local/m2026:emulator bash tests/boot.sh
+        fi ;;
     test)
         build
         run --network none -v "$PWD/desk:/work/desk:ro" "$tag" python3 -B -m unittest discover -s desk/tests -v
@@ -103,6 +132,9 @@ case "${1:-help}" in
 ./printer report configuration|supplies|usage [--host lab-printer.local]   (uses paper)
 ./printer icon FILE.gif | align [--card] | duplex PDF | proof
 ./printer prepare | check | image | disks | flash DEVICE [--mac-dialog] | test | boot-test
+./printer update-card /Volumes/bootfs [--enable-ssh]   (existing Pi card)
+./printer ssh | update                                (after SSH setup)
+./printer boot-test --update                          (offline migration rehearsal)
 HELP
         ;;
 esac

@@ -163,11 +163,21 @@ The following diagnostics work with a directly connected printer or the Pi. Omit
 
 `./printer settings` lists the device's current values, factory defaults and accepted ranges. The local command previews changes unless you supply `--apply`. The LAN interface has no settings writer. The physical report command was verified on an M2026. Persistent setting changes have tests with simulated replies and have not been applied to the test printer.
 
+## Update an existing Pi
+
+The original card disables SSH. The [in-place AirPrint update](docs/updates.md) uses the Mac-readable boot volume once and keeps the Pi's installation, network settings and printer queue. It targets this project's existing, already booted M2026 image. On this home LAN, opt in to SSH with the following command after moving the card to the Mac.
+
+```sh
+./printer update-card /Volumes/bootfs --enable-ssh
+```
+
+Omit `--enable-ssh` to install only the AirPrint fix. After ejection, return the card to the unpowered Pi, connect power and allow the setup boot and normal reboot to finish. With SSH enabled, use `./printer ssh` for a key-only login from this Mac. After verifying the Pi's host key, use `./printer update` to send a signed printing update over SSH.
+
 ## Maintenance and troubleshooting
 
-- This appliance allows printing on directly connected local networks. Use a trusted LAN. Keep TCP 631 private. [CUPS sharing](https://openprinting.github.io/cups/doc/sharing.html) uses DNS-SD over mDNS for discovery. Allow UDP 5353 on the local network. Administration is local only. SSH and interactive setup are disabled. Job data is discarded after printing and history is kept for one hour.
+- This appliance allows printing on directly connected local networks. Use a trusted LAN. Keep TCP 631 private. [CUPS sharing](https://openprinting.github.io/cups/doc/sharing.html) uses DNS-SD over mDNS for discovery. Allow UDP 5353 on the local network. CUPS administration is local only. SSH and interactive setup are disabled on fresh images. Job data is discarded after printing and history is kept for one hour.
 - Keep the card, `config.yaml` and `dist/m2026.img` private. The image contains a reusable network key. The YAML and output are ignored by Git. Remove the image after use. To change network settings, edit the YAML and flash again. Use `CONFIG=path/to/private.yaml ./printer image` to supply a different file.
-- `./printer prepare` caches a credential-free OS with CUPS. To refresh packages, remove `.cache/system/system.img.xz` and rebuild. Reflash for driver or system updates. The pinned OS version and checksum live in `printer` and `pi/base.sh`.
+- `./printer prepare` caches a credential-free OS with CUPS. To refresh packages, remove `.cache/system/system.img.xz` and rebuild. Reflash for OS, USB backend or raster filter changes. The pinned OS version and checksum live in `printer` and `pi/base.sh`.
 - **Printer missing** — check the router's DHCP leases. If the printer page opens by IP, the Wi-Fi link works and discovery is the likely issue. If there is no lease, check 2.4 GHz, country, password and client isolation. WPA3-only and enterprise Wi-Fi are outside this configuration.
 - **Job stalls** — check the USB OTG port, paper, cable and printer lights. A [steady blue power light](https://support.hp.com/bg-en/document/c05622346) indicates power save. On the Mac, `./printer align` opens a local cable tester using Apple's Swift tools. A dock can show a working USB 3 card reader even if its USB 2 hub has disconnected. If you see “USB 3 hub only”, check the Mac plug. If the USB 2 hub is visible, check printer power and the USB cable. The tool lists hubs across the Mac. Only five uninterrupted seconds of Samsung detection turn the window green. It sends no USB requests.
 - **Quick status works but detailed reads time out** — check for other USB users and wait for active jobs to finish. If the problem persists with an idle queue, power the printer off and back on. Check `./printer usage` before retrying a report. A healthy link reading alone cannot tell whether the printer's command processor is responding.
@@ -178,8 +188,11 @@ The following diagnostics work with a directly connected printer or the Pi. Omit
 ```sh
 ./printer test       # Rust, Python, dashboard, driver, DNS-SD, IPP and LAN access tests
 ./printer boot-test  # build a throwaway card and boot it under ARM64 QEMU
+./printer boot-test --update  # provision the old image, apply the patch, test SSH and printing
 ```
 
 The first suite uses simulated USB replies, a real CUPS scheduler with a capture backend, and a stock Linux USB backend with no physical device. On macOS, the Mac's own rasterizer and IPP client also send Apple Raster and PDF to a temporary queue on loopback. The test leaves the Mac's printer list unchanged.
 
 The boot test uses test credentials, a 512 MiB memory limit and the Pi OS kernel. QEMU emulates a Pi 3B with serial and watchdog adaptations. The test verifies partition and filesystem expansion on a sparse 32 GiB card. It discovers the AirPrint service on a virtual interface and checks the queue at `lab-printer.local`. It cannot test the Zero's radio, printer USB link or physical microSD. See [print protocol and validation](docs/protocol.md) and [USB diagnostics](docs/usb.md).
+
+The optional migration test needs revision `6f32dfb` in the local Git history. It runs offline after building the emulator. It uses a throwaway SSH key generated inside the guest, checks that the original queue and network identity survive, rejects the wrong key and off-subnet access, and exercises a signed update over SSH.
