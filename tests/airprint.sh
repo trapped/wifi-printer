@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 discover() {
-    ippfind -T 3 "_ipp._tcp,$1" "_ipps._tcp,$1" --host "^$host[.]local[.]?$" \
+    ippfind -T 3 "_ipp._tcp,$1" "_ipps._tcp,$1" --host "^${host}[.]local[.]?$" \
         --port 631 --txt-rp '^printers/M2026$' "${@:2}"
 }
 
@@ -36,7 +36,7 @@ for scheme in ipp ipps; do
     ipptool -tv "$uri" get-printer-attributes.test >"$tmp/attrs"
     grep -Fq "printer-more-info (uri) = $page" "$tmp/attrs"
     grep -Fq 'printer-make-and-model (textWithoutLanguage) = Samsung Xpress M2026' "$tmp/attrs"
-    grep 'ipp-features-supported' "$tmp/attrs" | grep -q 'ipp-everywhere'
+    grep -q 'ipp-features-supported.*ipp-everywhere' "$tmp/attrs"
     uuid=$(sed -n 's/^ *printer-uuid (uri) = urn:uuid://p' "$tmp/attrs")
     urf=$(sed -n 's/^ *urf-supported ([^)]*) = //p' "$tmp/attrs")
     [[ -n $uuid && $urf == *W8* && $urf == *RS600* ]]

@@ -238,10 +238,15 @@ class ArchiveCase(unittest.TestCase):
             [{"IPAddress": "172.20.50.1", "ResourcePath": "printers/M2026"}],
         )
         common = {
-            "PayloadType", "PayloadIdentifier", "PayloadUUID",
-            "PayloadVersion", "PayloadDisplayName",
+            "PayloadType",
+            "PayloadIdentifier",
+            "PayloadUUID",
+            "PayloadVersion",
+            "PayloadDisplayName",
         }
-        self.assertEqual(set(profile), common | {"PayloadDescription", "PayloadContent"})
+        self.assertEqual(
+            set(profile), common | {"PayloadDescription", "PayloadContent"}
+        )
         self.assertEqual(set(payload), common | {"AirPrint"})
         for item in (profile, payload):
             self.assertEqual(item["PayloadVersion"], 1)
@@ -269,7 +274,8 @@ class ArchiveCase(unittest.TestCase):
                 self.assertIn("no-store", reply.getheader("Cache-Control"))
                 if path.startswith("/airprint.mobileconfig"):
                     self.assertEqual(
-                        reply.getheader("Content-Type"), "application/x-apple-aspen-config"
+                        reply.getheader("Content-Type"),
+                        "application/x-apple-aspen-config",
                     )
                 self.assertIn(
                     "frame-ancestors 'none'", reply.getheader("Content-Security-Policy")
@@ -281,7 +287,10 @@ class ArchiveCase(unittest.TestCase):
         for url in (*web.ROUTES, *("/" + name for name in web.ASSETS)):
             self.assertTrue(fetch(url))
         self.assertEqual(
-            fetch("/airprint.mobileconfig?host=example.org", headers={"Host": "example.org"}),
+            fetch(
+                "/airprint.mobileconfig?host=example.org",
+                headers={"Host": "example.org"},
+            ),
             (web.STATIC / "airprint.mobileconfig").read_bytes(),
         )
         self.assertEqual(fetch("/", method="HEAD"), b"")
