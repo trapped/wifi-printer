@@ -4,6 +4,8 @@
 
 The home server hosts this read-only dashboard. It works while the printer Pi is off and shows when readings were last taken. Connect through the home WireGuard profile and trust the home's existing private certificate authority. Printing from a Mac or phone on the LAN still goes directly to `ipp://lab-printer.local:631/printers/M2026`.
 
+The [Device tab](https://desk.example.test/device#airprint) offers a separate [AirPrint profile](static/airprint.mobileconfig) for Apple devices that cannot browse the VPN's private DNS zone. The unsigned, removable profile has a single [Apple AirPrint payload](https://github.com/apple/device-management/blob/release/mdm/profiles/com.apple.airprint.yaml). It uses the home server's WireGuard IP and the standard IPP port. It contains no certificates, VPN keys, account information or device management settings. Keep WireGuard connected while using this printer entry. Review the destination if deploying to a different home.
+
 ## What the numbers mean
 
 - **Lifetime usage** comes from the Samsung. It covers documents and built-in reports, including prints made before the home server was installed.
@@ -45,6 +47,7 @@ The deterministic `dist/print-desk.pyz` contains only the named app sources, IPP
 | `GET /api/overview?period=12m` | Connection, last reading, active jobs, recent jobs and statistics. Also accepts `7d` and `30d`. |
 | `GET /api/jobs` | 20 entries per page. Filters are `q`, `kind`, `state`, `source` and `page`. |
 | `GET /api/jobs.csv` | All entries matching the filters, in a consistent database snapshot. |
+| `GET /airprint.mobileconfig` | Static AirPrint destination for the WireGuard print relay. |
 | `GET /healthz` | Web service and polling loop health, independent of printer power. |
 | `POST /api/refresh` | Requests an early poll. Requires the `X-Print-Desk` header with value `refresh`. |
 

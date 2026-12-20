@@ -12,7 +12,10 @@ from importlib.resources import files
 from urllib.parse import parse_qsl, urlsplit
 
 STATIC = files("desk") / "static"
+PROFILE = "airprint.mobileconfig"
+PROFILE_TYPE = "application/x-apple-aspen-config"
 ASSETS = (
+    PROFILE,
     "index.html",
     "desk.css",
     "desk.js",
@@ -85,7 +88,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header(
             "Content-Type",
-            mime if mime.startswith("font/") else mime + "; charset=utf-8",
+            mime
+            if mime.startswith("font/") or mime == PROFILE_TYPE
+            else mime + "; charset=utf-8",
         )
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Content-Security-Policy", CSP)
@@ -148,10 +153,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, export(archive, params), "text/csv", True)
         elif path in ROUTES or path in ("/" + f for f in ASSETS):
             name = "index.html" if path in ROUTES else path[1:]
+            # Safari recognizes a profile by its media type. Always use the
+            # packaged file, independent of the Host header or query string.
+            mime = PROFILE_TYPE if name == PROFILE else mimetypes.guess_type(name)[0]
             self.send(
-                200,
-                (STATIC / name).read_bytes(),
-                mimetypes.guess_type(name)[0] or "application/octet-stream",
+                200, (STATIC / name).read_bytes(), mime or "application/octet-stream"
             )
         else:
             self.send(404, {"error": "Not found"})

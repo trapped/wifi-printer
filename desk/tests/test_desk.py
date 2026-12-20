@@ -4,6 +4,7 @@ import csv
 import http.client
 import io
 import json
+import plistlib
 import tempfile
 import threading
 import time
@@ -11,6 +12,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
+from uuid import UUID
 from zipfile import ZipFile
 
 from desk import monitor, package, storage, web
@@ -226,6 +228,26 @@ class ArchiveCase(unittest.TestCase):
             )
             self.assertIsNone(release.testzip())
 
+    def test_profile_only_adds_one_airprint_destination(self):
+        profile = plistlib.loads((web.STATIC / web.PROFILE).read_bytes())
+        self.assertEqual(profile["PayloadType"], "Configuration")
+        (payload,) = profile["PayloadContent"]
+        self.assertEqual(payload["PayloadType"], "com.apple.airprint")
+        self.assertEqual(
+            payload["AirPrint"],
+            [{"IPAddress": "172.20.50.1", "ResourcePath": "printers/M2026"}],
+        )
+        common = {
+            "PayloadType", "PayloadIdentifier", "PayloadUUID",
+            "PayloadVersion", "PayloadDisplayName",
+        }
+        self.assertEqual(set(profile), common | {"PayloadDescription", "PayloadContent"})
+        self.assertEqual(set(payload), common | {"AirPrint"})
+        for item in (profile, payload):
+            self.assertEqual(item["PayloadVersion"], 1)
+            self.assertTrue(item["PayloadIdentifier"].startswith("test.example.desk."))
+        self.assertNotEqual(UUID(profile["PayloadUUID"]), UUID(payload["PayloadUUID"]))
+
     def test_http_and_csv(self):
         self.archive.save_jobs([dict(PDF, job_id=i + 1) for i in range(1001)])
         reader = monitor.Monitor(self.archive, "127.0.0.1")
@@ -245,6 +267,10 @@ class ArchiveCase(unittest.TestCase):
                 reply = client.getresponse()
                 self.assertEqual(reply.status, status)
                 self.assertIn("no-store", reply.getheader("Cache-Control"))
+                if path.startswith("/airprint.mobileconfig"):
+                    self.assertEqual(
+                        reply.getheader("Content-Type"), "application/x-apple-aspen-config"
+                    )
                 self.assertIn(
                     "frame-ancestors 'none'", reply.getheader("Content-Security-Policy")
                 )
@@ -254,6 +280,10 @@ class ArchiveCase(unittest.TestCase):
 
         for url in (*web.ROUTES, *("/" + name for name in web.ASSETS)):
             self.assertTrue(fetch(url))
+        self.assertEqual(
+            fetch("/airprint.mobileconfig?host=example.org", headers={"Host": "example.org"}),
+            (web.STATIC / "airprint.mobileconfig").read_bytes(),
+        )
         self.assertEqual(fetch("/", method="HEAD"), b"")
         self.assertEqual(json.loads(fetch("/api/overview"))["recent"]["total"], 1001)
         self.assertEqual(len(json.loads(fetch("/api/jobs"))["items"]), 20)

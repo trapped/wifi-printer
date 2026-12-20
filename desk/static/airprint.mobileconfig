@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadVersion</key>
+    <integer>1</integer>
+    <key>PayloadIdentifier</key>
+    <string>test.example.desk.vpn</string>
+    <key>PayloadUUID</key>
+    <string>11111111-2222-4333-8444-555555555555</string>
+    <key>PayloadDisplayName</key>
+    <string>Samsung Xpress M2026 over WireGuard</string>
+    <key>PayloadDescription</key>
+    <string>Adds one AirPrint destination at 172.20.50.1. Connect the home WireGuard VPN before printing to this address.</string>
+    <key>PayloadContent</key>
+    <array>
+        <dict>
+            <key>PayloadType</key>
+            <string>com.apple.airprint</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>PayloadIdentifier</key>
+            <string>test.example.desk.vpn.airprint</string>
+            <key>PayloadUUID</key>
+            <string>22222222-3333-4444-8555-666666666666</string>
+            <key>PayloadDisplayName</key>
+            <string>Samsung Xpress M2026</string>
+            <key>AirPrint</key>
+            <array>
+                <dict>
+                    <key>IPAddress</key>
+                    <string>172.20.50.1</string>
+                    <key>ResourcePath</key>
+                    <string>printers/M2026</string>
+                </dict>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

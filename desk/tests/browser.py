@@ -81,6 +81,8 @@ def exercise(page, base):
     expect(el("#cartridge-list")).to_contain_text("42%")
     expect(el("#parts progress")).to_have_count(1)
     expect(el("#device-status")).to_have_text("Sleeping")
+    expect(el("#airprint a")).to_have_attribute("href", "/airprint.mobileconfig")
+    expect(el("#airprint")).to_contain_text("172.20.50.1")
     expect(el("#device img")).to_have_count(0)  # injected markup must stay text
     for route in ["/device", "/jobs", "/"]:
         page.goto(base + route)

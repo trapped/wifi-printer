@@ -85,9 +85,13 @@ The queue can return an empty list or a completed `application/vnd.cups-command`
 
 ### Away from home
 
-Connect WireGuard with the home DNS resolver. The home server relays IPP to the same Pi queue at `ipp://desk.example.test:631/printers/M2026`. The VPN address is `ipp://172.20.50.1:631/printers/M2026`. The home server exposes this port only on its WireGuard interface. Keep port 631 closed on the internet router.
+Connect WireGuard. The home server relays IPP to the same Pi queue at `ipp://172.20.50.1:631/printers/M2026`. The home server exposes this port only on its WireGuard interface. Keep port 631 closed on the internet router.
 
-The private DNS zone publishes **Samsung Xpress M2026 VPN** for clients that browse `example.test`. Visibility of the VPN entry depends on the client's DNS search domains. A LAN printer saved with a `.local` address uses local multicast discovery. The VPN entry is a separate route to the same queue. [Print Desk](https://desk.example.test/) requires the home VPN, its DNS and the home certificate authority. The [live device page](http://lab-printer.local:631/m2026.html) works on Wi-Fi without WireGuard.
+With `dashboard_host: desk.example.test` installed on the Zero, the same queue also accepts `ipp://desk.example.test:631/printers/M2026` through the private resolver. The home server can then advertise **Samsung Xpress M2026 VPN** to clients that browse `example.test`. A printer saved with a `.local` address uses local multicast discovery, which stays on the LAN.
+
+If the VPN printer is missing on an Apple device, open [Device details](https://desk.example.test/device#airprint) in Safari while connected to WireGuard. The optional [AirPrint profile](https://desk.example.test/airprint.mobileconfig) lists one printer at the VPN address. Review it before installation. On iPhone and iPad open Settings → Profile Downloaded, following [Apple’s instructions](https://support.apple.com/en-gb/102400). Keep the VPN connected when using that entry, since other networks can reuse private IP addresses. Printing on home Wi-Fi needs no profile.
+
+[Print Desk](https://desk.example.test/) requires the home VPN, its DNS and the home certificate authority. The [live device page](http://lab-printer.local:631/m2026.html) works on Wi-Fi without WireGuard.
 
 ### Command line
 

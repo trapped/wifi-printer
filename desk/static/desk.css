@@ -770,6 +770,18 @@ input {
   width: 20px;
   height: 20px;
 }
+#airprint {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+#airprint > div {
+  flex: 1 1 380px;
+  max-width: 77ch;
+}
+#airprint h2 {
+  margin-bottom: 8px;
+}
 #parts {
   font-size: 13px;
   font-weight: 510;
