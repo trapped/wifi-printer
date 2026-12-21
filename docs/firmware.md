@@ -1,5 +1,7 @@
 # Samsung M2026 firmware inspection
 
+[All guides](README.md) · [USB reference](usb.md) · [Print quality](usb.md#print-quality)
+
 The USB-only SL-M2026 identifies itself as **M2020 Series**. Use the non-W family when researching it. The M2026W is a different product. The print server works with the observed V3.00.01.10. Installing a printer update is not a prerequisite for Wi-Fi printing.
 
 ## Check a printer or file

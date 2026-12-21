@@ -1,10 +1,20 @@
-# Updating AirPrint on the existing card
+# Update an existing Pi
+
+[All guides](README.md) · [Flash a new card](flashing.md) · [Optional SSH access](#optional-ssh-access)
+
+Use these steps for a card that has already booted this project’s M2026 image. Run the commands from the repository root. For a first installation, [start with the setup guide](setup.md).
+
+| Goal | Method |
+| --- | --- |
+| Apply the AirPrint fix or enable SSH for the first time | [One-time setup on the Mac](#one-time-setup) |
+| Update CUPS or change the dashboard link after provisioning SSH | [Signed update over SSH](#signed-updates) |
+| Replace the OS or change Wi-Fi credentials, device power settings, the USB backend or the Rust filter | [Build and flash a new image](flashing.md) |
 
 The original image before the AirPrint fix masks both SSH units, and its default account has no login shell. A working print queue cannot run system updates. Moving the microSD to the Mac once lets the Pi install the new CUPS scheduler, configuration and M2026 description while keeping its Wi-Fi, machine ID, queue UUID, printer settings and expanded filesystem.
 
 ## One-time setup
 
-1. Use a Mac with Python 3.11 or newer and Docker. Set `PRINTER_HOSTNAME` in your private [`.env`](../.env.example) to the existing Pi hostname. Set `DASHBOARD_HOST` to your private HTTPS dashboard hostname if applicable. An explicit `CONFIG=path/to/config.yaml` selects YAML for the image settings. For SSH, set the three options below before provisioning. Wait for the queue to empty, disconnect power, remove the card and insert it in the Mac.
+1. Use a Mac with Python 3.11 or newer and Docker. Start with the [configuration you used to build the image](setup.md#configure-wi-fi). The update builder validates the Wi-Fi fields even though it preserves the Pi’s installed network settings. Set `PRINTER_HOSTNAME` to the existing Pi hostname and `DASHBOARD_HOST` to your private HTTPS dashboard hostname if applicable. An explicit `CONFIG=path/to/config.yaml` selects YAML for the image settings. For SSH, set the three options below before provisioning. Wait for the queue to empty, disconnect power, remove the card and insert it in the Mac.
 
 2. Check the existing card with `./printer disks`. Use the actual path to its mounted `bootfs` volume. Choose one command.
 
@@ -34,6 +44,8 @@ The source must be a canonical private IPv4 subnet or a single address ending in
 If the pair is absent, the Mac creates a dedicated Ed25519 key at the configured path with private permissions and no passphrase. Protect it like an administrator credential. Only the public key, source range and username enter the SSH provisioning package. The Pi generates its own SSH host keys. The [OpenSSH policy](../pi/ssh_access.py) disables passwords, keyboard-interactive authentication, root login and forwarding. The original `pi` account and socket activation stay disabled. The VPN print relay forwards only IPP to the Pi Zero.
 
 Use `./printer ssh` on home Wi-Fi. Verify the host key on first connection. If the hostname differs, set `PRINTER_HOST=other.local`. Investigate changed host keys before continuing.
+
+## Signed updates
 
 From the same Mac, run `./printer update` with an empty queue. It uses the hostname from the local configuration, requires a known SSH host key, and signs the update with [OpenSSH](https://man.openbsd.org/ssh-keygen) under the `m2026-update` namespace. The account has one sudo command. The root-owned receiver checks the signature and size before running the release. Anyone who controls the signing key can authorize code running as root. The live installer temporarily stops accepting new jobs and declines updates with pending work. It restores printing on exit.
 

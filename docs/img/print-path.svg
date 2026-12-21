@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1104 308" role="img" aria-labelledby="title description">
+  <title id="title">From Wi-Fi to a USB printer</title>
+  <desc id="description">A phone or laptop sends a document over Wi-Fi. A Raspberry Pi Zero 2 W converts it to monochrome and sends the page over USB to the Samsung M2026.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; text-anchor: middle; font-weight: 600 }
+    .caption { fill: #f0f5ff; font-size: 28px }
+    .link { font-size: 24px }
+    @media (max-width: 480px) {
+      .caption { font-size: 36px }
+      .link { font-size: 29px }
+    }
+    .packet { opacity: 0 }
+    @media (prefers-reduced-motion: no-preference) {
+      .wireless { animation: wifi 7s linear infinite }
+      .usb { animation: usb 7s linear infinite }
+      .activity { animation: process 7s linear infinite }
+      .page { animation: feed 7s ease-in-out infinite }
+    }
+    @keyframes wifi {
+      0%, 6% { opacity: 0; transform: translateX(0) }
+      9%, 23% { opacity: 1 }
+      26%, 100% { opacity: 0; transform: translateX(87px) }
+    }
+    @keyframes process {
+      0%, 25%, 32%, 40%, 47%, 100% { opacity: .25 }
+      28%, 36%, 44% { opacity: 1 }
+    }
+    @keyframes usb {
+      0%, 39% { opacity: 0; transform: translateX(0) }
+      42%, 56% { opacity: 1 }
+      59%, 100% { opacity: 0; transform: translateX(87px) }
+    }
+    @keyframes feed {
+      0%, 6%, 77%, 100% { transform: translateY(0); opacity: 1 }
+      15% { transform: translateY(-18px); opacity: 0 }
+      16%, 55% { transform: translateY(99px); opacity: 0 }
+      58% { transform: translateY(96px); opacity: 1 }
+    }
+  </style>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#142441"/><stop offset="1" stop-color="#0b1224"/>
+    </linearGradient>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1" fill="#acc6ff" opacity=".14"/>
+    </pattern>
+    <linearGradient id="screen" x2=".95" y2="1">
+      <stop stop-color="#2554c5"/><stop offset="1" stop-color="#142967"/>
+    </linearGradient>
+    <linearGradient id="aluminum" x2=".05" y2="1">
+      <stop stop-color="#f8fcff"/><stop offset=".68" stop-color="#b4c6df"/><stop offset="1" stop-color="#8298b6"/>
+    </linearGradient>
+    <linearGradient id="board" x2="1" y2="1">
+      <stop stop-color="#109572"/><stop offset="1" stop-color="#076350"/>
+    </linearGradient>
+    <linearGradient id="body" x2=".02" y2="1">
+      <stop stop-color="#e6edf9"/><stop offset=".25" stop-color="#f7faff"/><stop offset="1" stop-color="#c5d1e4"/>
+    </linearGradient>
+    <linearGradient id="lid" x2=".1" y2="1">
+      <stop stop-color="#55627a"/><stop offset="1" stop-color="#262f43"/>
+    </linearGradient>
+    <g id="document">
+      <rect width="72" height="92" fill="#ffffff" rx="3"/>
+      <path d="M10 10h34v5H10z" fill="#283854"/>
+      <rect x="10" y="23" width="52" height="33" rx="2" fill="#d9eaff"/>
+      <circle cx="49" cy="32" r="5" fill="#ffb535"/>
+      <path d="M10 50l17-19 22 25H10z" fill="#467cf5"/>
+      <path d="M26 56l19-17 17 13v4z" fill="#16b4a0"/>
+      <path d="M10 64h52m-52 8h52m-52 8h33" stroke="#71819c" stroke-width="3"/>
+    </g>
+    <g id="packet">
+      <circle cx="-16" r="2" opacity=".45"/><circle cx="-9" r="3" opacity=".75"/><circle r="5"/>
+    </g>
+    <pattern id="pins" width="9" height="9" patternUnits="userSpaceOnUse">
+      <circle cx="4.5" cy="4.5" r="3.3" fill="#efcb75"/>
+      <circle cx="4.5" cy="4.5" r="1.8" fill="#19263c"/>
+    </pattern>
+    <g id="mount">
+      <circle r="7.5" fill="#ffda8a"/><circle r="4.3" fill="#0d2032"/>
+    </g>
+    <g id="port">
+      <rect x="-14" width="28" height="18" rx="2" fill="url(#aluminum)"/>
+      <path d="M-12 13H12L10 17H-10Z" fill="#1b2b40"/>
+      <path d="M-6 5v4M6 5v4" stroke="#66758c" stroke-width="3"/>
+    </g>
+    <clipPath id="slot"><path d="M850 10h160v113H850z"/></clipPath>
+  </defs>
+
+  <rect x="1" y="1" width="1102" height="306" rx="24" fill="url(#background)" stroke="#324665" stroke-width="2"/>
+  <rect width="1104" height="308" rx="24" fill="url(#grid)"/>
+
+  <!-- The same page on a laptop and phone. -->
+  <g>
+    <ellipse cx="168" cy="223" rx="132" ry="8" fill="#060c1b" opacity=".55"/>
+    <rect x="53" y="60" width="212" height="146" rx="12" fill="#101726" stroke="#b3c9e6" stroke-width="3"/>
+    <rect x="61" y="69" width="196" height="127" rx="6" fill="url(#screen)"/>
+    <path d="M61 159Q137 92 257 98v92q0 6-6 6H67q-6 0-6-6z" fill="#6293ff" opacity=".22"/>
+    <circle cx="159" cy="65" r="1.5" fill="#617599"/>
+    <use xlink:href="#document" x="123" y="86"/>
+    <path d="M34 204h250v4q-3 10-19 10H53q-16 0-19-10z" fill="url(#aluminum)"/>
+    <path d="M139 204h40l-3 4h-34z" fill="#879bb9"/>
+    <rect x="223" y="109" width="62" height="116" rx="12" fill="#0b1325" stroke="#c1d2ee" stroke-width="2.6"/>
+    <rect x="228" y="114" width="52" height="106" rx="8" fill="url(#screen)"/>
+    <rect x="244" y="117" width="20" height="5" rx="3" fill="#091023"/>
+    <use xlink:href="#document" transform="translate(236 143) scale(.5)"/>
+    <path d="M246 215h16" stroke="#a8cbff" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Data flow. The labels and arrows remain visible with motion disabled. -->
+  <g fill="none" stroke="#71b3ff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M339 112q20-18 40 0m-33 8q13-12 26 0m-19 8q6-5 12 0" stroke-width="5"/>
+    <path d="M307 149h99" stroke-dasharray="4 9" stroke-width="3.5"/>
+    <path d="m401 141 9 8-9 8" stroke-width="4"/>
+  </g>
+  <g transform="translate(313 149)" fill="#b9ddff"><use class="packet wireless" xlink:href="#packet"/></g>
+  <text class="link" x="359" y="193" fill="#8ec4ff">Wi-Fi</text>
+  <g fill="none" stroke="#52dbc2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M692 149h99m-5-8 9 8-9 8" stroke-width="3.5"/>
+    <path d="M744 128v-23m0 15-12-6v-6m12 17 12-6v-6" stroke-width="3.5"/>
+    <path d="M738 106h12l-6-8zM752 106h8v8h-8z" fill="#52dbc2" stroke="none"/>
+    <circle cx="744" cy="129" r="4" fill="#52dbc2"/><circle cx="732" cy="107" r="3" fill="#52dbc2"/>
+  </g>
+  <g transform="translate(697 149)" fill="#b3fff0"><use class="packet usb" xlink:href="#packet"/></g>
+  <text class="link" x="744" y="193" fill="#6fe5ce">USB</text>
+  <!-- Pi Zero 2 W, component side. -->
+  <g transform="translate(437 91)">
+    <ellipse cx="115" cy="127" rx="116" ry="7" fill="#060c1b" opacity=".55"/>
+    <rect y="6" width="230" height="110" rx="14" fill="#043a36"/>
+    <rect width="230" height="110" rx="14" fill="url(#board)" stroke="#57c3a6" stroke-width="1.7"/>
+    <use xlink:href="#mount" x="14" y="13"/><use xlink:href="#mount" x="216" y="13"/>
+    <use xlink:href="#mount" x="14" y="97"/><use xlink:href="#mount" x="216" y="97"/>
+    <rect x="25" y="3" width="180" height="21" rx="3" fill="#155b50"/>
+    <g transform="translate(25 4.5)"><path d="M0 0h180v18H0z" fill="url(#pins)"/></g>
+    <g fill="none" stroke="#52c2a0" stroke-width="1.4" opacity=".75">
+      <path d="M33 35h23l11 11h34M34 40h20l11 11h35M28 66h42l9-10h18M29 70h43l9-10h16"/>
+      <path d="M51 91l15-15h14l10-10h78l24-24h24M52 96l16-16h14l10-10h78l24-24h24M94 75l-9 10H70l-9 10"/>
+      <path d="M136 39h12l11-11h19M134 45h16l12-12h24M135 50h17l13-12h28"/>
+      <path d="M130 99V79h22l14-14h44M138 100V83h17l14-14h42M145 99V87h12l14-14h38"/>
+    </g>
+    <path d="M-9 36h36v42H-9z" fill="#182538"/>
+    <path d="M0 35h34v44H0v-8h11V43H0z" fill="url(#aluminum)"/>
+    <rect x="41" y="44" width="23" height="20" rx="2" fill="#203843"/>
+    <rect x="79" y="30" width="56" height="56" rx="3" fill="#174538" stroke="#c7c781" stroke-width="1.4"/>
+    <rect x="82" y="33" width="50" height="50" rx="2" fill="#172332" stroke="#0b101e" stroke-width="1.5"/>
+    <circle cx="87" cy="38" r="1.5" fill="#c7d4e9"/>
+    <path d="M90 49h32m-32 6h25m-25 6h29m-29 6h20" stroke="#536177" stroke-width="2"/>
+    <rect x="148" y="38" width="40" height="32" rx="3" fill="url(#aluminum)"/>
+    <path d="M156 48h23m-23 5h19m-19 5h11" stroke="#73899e" stroke-width="2.2"/>
+    <path d="M198 27v45M194 27v45" stroke="#efa842" stroke-width="1.5" stroke-dasharray="2 2"/>
+    <path d="M217 32h14v47h-14z" fill="#e1eaf9"/>
+    <path d="M228 32h7v47h-7z" fill="#101725"/>
+    <path d="M45 31h9m8 0h9M46 74h6m6 0h6M94 93h7m8 0h11m25-15h6m9 0h6m12 4h8m-8 5h8" stroke="#dfc693" stroke-width="4"/>
+    <path d="M30 90h44v26H30z" fill="url(#aluminum)"/>
+    <path d="M32 108h40l-4 6H36z" fill="#28364d"/>
+    <use xlink:href="#port" x="137" y="97"/><use xlink:href="#port" x="184" y="97"/>
+    <circle class="activity" cx="210" cy="28" r="5.6" fill="#a5ff70"/>
+    <circle cx="210" cy="28" r="2.4" fill="#f3ffd1"/>
+  </g>
+
+  <!-- The new sheet rises out of the tray in monochrome. -->
+  <g>
+    <ellipse cx="929" cy="227" rx="121" ry="8" fill="#060c1b" opacity=".6"/>
+    <path d="M828 209h29v16h-29zm173 0h29v16h-29z" fill="#6a7a95"/>
+    <rect x="814" y="117" width="230" height="103" rx="12" fill="url(#body)" stroke="#9eb0c7" stroke-width="2"/>
+    <path d="M814 132v76q0 12 12 12h9v-88zm230 0v76q0 12-12 12h-9v-88z" fill="url(#aluminum)"/>
+    <path d="M836 138v78m186-78v78" stroke="#9eafc6" stroke-width="1.4"/>
+    <path d="M815 119l17-38q3-6 10-6h174q7 0 10 6l17 38v14q0 9-9 9H824q-9 0-9-9z" fill="url(#lid)" stroke="#7d91ad" stroke-width="1.8"/>
+    <path d="M852 117l14-30h126l14 30q2 6-5 6H857q-7 0-5-6Z" fill="#0b1425" stroke="#7989a2" stroke-width="1.3"/>
+    <g clip-path="url(#slot)">
+      <g class="page">
+        <path d="M873 25h112l7 103H866z" fill="#fcfdff" stroke="#d0d9e7" stroke-width="1.5"/>
+        <path d="M886 40h49v6h-49z" fill="#2d3542"/>
+        <path d="M886 54h86v43h-86z" fill="#e3e7ed"/>
+        <circle cx="949" cy="66" r="7" fill="#a7adb9"/>
+        <path d="M886 90l27-29 34 36h-61z" fill="#697383"/>
+        <path d="M914 97l29-24 29 18v6z" fill="#333d4d"/>
+        <path d="M886 107h86m-86 10h66" stroke="#697383" stroke-width="4"/>
+      </g>
+    </g>
+    <path d="M817 125h224M825 138h208" stroke="#172235" stroke-width="3"/>
+    <path d="M903 128h52l-5 5h-42z" fill="#101827"/>
+    <ellipse cx="1020" cy="111" rx="7" ry="5" fill="#13243c" stroke="#68b7ff" stroke-width="2.3"/>
+    <path d="M1013 96h4" stroke="#72e4b6" stroke-linecap="round" stroke-width="3"/>
+    <text x="929" y="175" font-size="12" fill="#334257" letter-spacing="1.2">SAMSUNG</text>
+    <path d="M844 210h170" stroke="#94a7bf" stroke-width="1.5"/>
+  </g>
+
+  <g class="caption">
+    <text x="160" y="273">Phone or laptop</text>
+    <text x="552" y="273">Pi Zero 2 W</text>
+    <text x="929" y="273">Samsung M2026</text>
+  </g>
+</svg>

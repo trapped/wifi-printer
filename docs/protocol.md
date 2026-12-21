@@ -1,5 +1,7 @@
 # How the M2026 print path works
 
+[All guides](README.md) · [Driver and boot tests](development.md) · [USB reference](usb.md)
+
 The physical **Xpress M2026** enumerated as a Samsung **M2020 Series**, USB `04e8:3321`. Its IEEE 1284 device ID advertised `SA_SPLV3_BW` and `SPL3,R000105`. The USB printer-class interface exposed bulk output on `0x02` and input on `0x81`. The M2026 backend serializes printing with [USB diagnostics](usb.md), then transfers control to the stock CUPS USB backend for discovery, transfer and retries. The queue uses the model URI without a serial number so it can also work with a replacement M2020 Series unit. Connect one matching printer per Pi.
 
 ## Data path

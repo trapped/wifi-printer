@@ -1,5 +1,7 @@
 # M2026 USB diagnostics
 
+[All guides](README.md) · [Status and controls](diagnostics.md) · [Firmware](firmware.md)
+
 ## What the printer can tell you
 
 Run `./printer inspect` with the cable attached to the Mac or `./printer inspect --host m2026.local` once the Pi is in place. Add `--json` for programs. The Pi dashboard at [m2026.local:631/m2026.html](http://m2026.local:631/m2026.html) uses the same readings. For a different hostname, substitute it in the URL and commands.
@@ -90,7 +92,7 @@ These are observations from one USB-only M2026 and the normal functions of Samsu
 
 The reader limits documents to 256 KiB and rejects malformed headers, lengths and XML declarations that introduce entities. The code neither detaches a kernel driver nor resets the USB port. The appliance reserves the printer interface for libusb. The stock CUPS USB backend and the monitor share an advisory lock. During transfers the monitor checks presence using USB enumeration only.
 
-The monitor normally polls every 3 seconds when ready, 12 seconds in sleep, 5 seconds offline and 1 second while active or watching the panel. It refreshes inventory every five minutes and counters after observed jobs. The first timed-out inventory request stops the scan. Retries back off from 30 seconds to five minutes. Regular status checks continue. Disconnecting clears the cached inventory. The monitor submits a local command when the supply or fault data changes. See [CUPS commands](https://openprinting.github.io/cups/doc/spec-command.html) and [filter and backend messages](https://openprinting.github.io/cups/doc/api-filter.html).
+The monitor normally polls every 3 seconds when ready, 12 seconds in sleep, 5 seconds offline and 1 second while active or watching the panel. It refreshes inventory every five minutes and counters after observed jobs. The first timed-out inventory request stops the scan. Retries back off from 30 seconds to five minutes. Regular status checks continue. Disconnecting clears the cached inventory. The monitor submits a local command when the supply or fault data changes. See [CUPS commands](https://www.cups.org/doc/spec-command.html) and [filter and backend messages](https://openprinting.github.io/cups/doc/api-filter.html).
 
 ### USB job table
 
