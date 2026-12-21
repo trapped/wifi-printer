@@ -305,7 +305,9 @@ def main():
     sub = parser.add_subparsers(dest="action", required=True)
     for name in ("print", "job", "jobs", "status"):
         arg = sub.add_parser(name)
-        arg.add_argument("--host", type=host, default="lab-printer.local")
+        arg.add_argument(
+            "--host", type=host, default=os.getenv("PRINTER_HOST", "m2026.local")
+        )
         if name == "print":
             arg.add_argument("pdf", type=Path)
             arg.add_argument("--copies", type=int, default=1)

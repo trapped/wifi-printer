@@ -21,6 +21,8 @@ if [ "$#" -eq 6 ]; then cat "$6"; else cat; fi >/tmp/job-"$1".part
 mv /tmp/job-"$1".part /tmp/job-"$1".spl
 BACKEND
 chmod 700 /usr/lib/cups/backend/usb
+dashboard=desk.example.test
+python3 pi/cups.py "$dashboard" </usr/share/cups/cupsd.conf.default >/etc/cups/cupsd.conf
 dbus-daemon --system --fork
 avahi-daemon --daemonize --no-chroot
 cupsd
@@ -32,7 +34,7 @@ for attr in 'iso_a4_210x297mm' 'iso_a6_105x148mm' 'iso_c6_114x162mm' 'custom_min
             '600dpi,1200dpi' 'one-sided' 'image/urf' 'image/pwg-raster' 'draft,normal,high'; do
     grep -Fq "$attr" /tmp/attrs
 done
-bash tests/airprint.sh "$(hostname)" desk.example.test
+bash tests/airprint.sh "$(hostname)" "$dashboard"
 for fmt in urf pwg-raster; do
     cupsfilter -p /etc/cups/ppd/M2026.ppd -m "image/$fmt" /output/proof.pdf >"/output/proof.$fmt" 2>/tmp/render.log
 done

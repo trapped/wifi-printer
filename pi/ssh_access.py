@@ -1,16 +1,56 @@
 """Optional home-LAN administration for this appliance. No shared login."""
 
 import base64
+import ipaddress
 import os
 import pwd
+import re
 import subprocess
 from pathlib import Path
 
-USER = "printops"
-LAN = "172.20.50.0/24"
 INSTALLER = "/usr/local/sbin/m2026-update"
-CONFIG = f"""AddressFamily inet
-AllowUsers {USER}@{LAN}
+
+
+def username(user):
+    if (
+        not isinstance(user, str)
+        or not re.fullmatch(r"[a-z][a-z0-9_-]{0,30}", user)
+        or user == "root"
+    ):
+        raise ValueError(
+            "Set PRINTER_SSH_USER to a dedicated non-root Linux account name"
+        )
+    return user
+
+
+def network(cidr):
+    try:
+        lan = ipaddress.IPv4Network(cidr)
+    except (ValueError, TypeError):
+        raise ValueError(
+            "Set PRINTER_SSH_CIDR to a private IPv4 network or host /32"
+        ) from None
+    if str(lan) != cidr or not any(
+        lan.subnet_of(ipaddress.IPv4Network(block))
+        for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    ):
+        raise ValueError("PRINTER_SSH_CIDR must be a canonical private IPv4 subnet")
+    return cidr
+
+
+def policy(access):
+    if not isinstance(access, dict) or set(access) != {"user", "cidr", "key"}:
+        raise ValueError("Expected one SSH account, source subnet and public key")
+    return {
+        "user": username(access["user"]),
+        "cidr": network(access["cidr"]),
+        "key": public_key(access["key"]),
+    }
+
+
+def config(user, lan):
+    return f"""AddressFamily inet
+AllowUsers {user}@{lan}
 AuthenticationMethods publickey
 AuthorizedKeysFile /etc/ssh/m2026.pub
 PubkeyAuthentication yes
@@ -36,14 +76,16 @@ def public_key(value):
     return " ".join(fields[:2])
 
 
-def enable(public, installer):
+def enable(access, installer):
     """Only enable the packaged daemon after validating the effective policy."""
-    key = public_key(public)
+    access = policy(access)
+    user, lan, key = access["user"], access["cidr"], access["key"]
+    options = config(user, lan)
     for unit in ("ssh.service", "ssh.socket"):
         if os.readlink("/etc/systemd/system/" + unit) != "/dev/null":
             raise RuntimeError("SSH must still be disabled during provisioning")
     try:
-        pwd.getpwnam(USER)
+        pwd.getpwnam(user)
     except KeyError:
         pass
     else:
@@ -58,15 +100,15 @@ def enable(public, installer):
             file.write(content)
 
     # Leave the distribution's locked pi account and SSH socket untouched.
-    run("/usr/sbin/useradd", "--create-home", "--shell", "/bin/bash", USER)
-    put("/etc/ssh/sshd_config.d/00-m2026.conf", CONFIG.encode(), 0o644)
-    put("/etc/ssh/m2026.pub", f'from="{LAN}",restrict,pty {key}\n'.encode(), 0o644)
-    put("/etc/ssh/m2026.signers", f"{USER} {key}\n".encode(), 0o600)
+    run("/usr/sbin/useradd", "--create-home", "--shell", "/bin/bash", user)
+    put("/etc/ssh/sshd_config.d/00-m2026.conf", options.encode(), 0o644)
+    put("/etc/ssh/m2026.pub", f'from="{lan}",restrict,pty {key}\n'.encode(), 0o644)
+    put("/etc/ssh/m2026.signers", f"{user} {key}\n".encode(), 0o600)
     put(INSTALLER, installer, 0o755)
     # No passwordless shell. Privileged updates require a signed release.
     put(
         "/etc/sudoers.d/m2026",
-        f'{USER} ALL=(root) NOPASSWD: {INSTALLER} ""\n'.encode(),
+        f'{user} ALL=(root) NOPASSWD: {INSTALLER} ""\n'.encode(),
         0o440,
     )
     run("/usr/sbin/visudo", "-cq")
@@ -76,7 +118,7 @@ def enable(public, installer):
     effective = subprocess.check_output(
         ["/usr/sbin/sshd", "-T"], text=True
     ).splitlines()
-    for option in CONFIG.splitlines():
+    for option in options.splitlines():
         name, value = option.split(" ", 1)
         if [line for line in effective if line.startswith(name.lower() + " ")] != [
             f"{name.lower()} {value}"

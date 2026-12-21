@@ -6,7 +6,7 @@ The USB-only SL-M2026 identifies itself as **M2020 Series**. Use the non-W famil
 
 ```sh
 ./printer firmware                         # local printer on USB
-./printer firmware --host lab-printer.local     # latest Pi inventory
+./printer firmware --host m2026.local     # latest Pi inventory
 ./printer firmware --package dist/firmware/M2020_V3.00.01.24.zip --offline
 ./printer firmware --package dist/firmware/M2020_V3.00.01.24.zip --json
 ```

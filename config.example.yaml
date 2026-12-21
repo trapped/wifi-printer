@@ -1,9 +1,9 @@
-hostname: lab-printer          # The printer will appear at lab-printer.local
+hostname: m2026          # The printer will appear at m2026.local
 # Optional HTTPS dashboard and private IPP relay hostname.
 # Leave commented out to keep the local CUPS page.
 # dashboard_host: desk.example.test
 wifi:
-  country: "GB"             # Two-letter regulatory country code
+  country: "GB"           # Set your two-letter regulatory country code
   ssid: "Your 2.4 GHz network"
   password: "replace-me"  # WPA2 Personal, 8 to 63 ASCII characters
   # Alternatively, replace password with psk and quote the 64 hex digits of

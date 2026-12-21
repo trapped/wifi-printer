@@ -12,10 +12,16 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from pi.card_update import HOOK, ORIGINAL, PACKAGE, atomic_write
-from pi.ssh_access import INSTALLER, USER, public_key
+from pi.ssh_access import INSTALLER, network, policy, public_key, username
+from scripts.environment import client_host, read_settings
 from scripts.flash import inspect
 
-IDENTITY = Path.home() / ".ssh/id_ed25519_m2026"
+
+def key_path(settings):
+    path = Path(settings.get("PRINTER_SSH_KEY", "~/.ssh/id_ed25519_m2026")).expanduser()
+    if not path.is_absolute():
+        raise ValueError("Set PRINTER_SSH_KEY to an absolute path or a path under ~/")
+    return path
 
 
 def build(host, dashboard, root=Path("/"), access=None):
@@ -29,9 +35,10 @@ def build(host, dashboard, root=Path("/"), access=None):
     }
     with ZipFile(output, "w", ZIP_DEFLATED) as package:
         if access is not None:
-            meta["ssh"] = public_key(access)
+            meta["ssh"] = policy(access)
             package.write("pi/ssh_access.py", "ssh_access.py")
             package.write("pi/signed_update.py", "signed_update.py")
+        package.write("LICENSE")
         package.writestr("settings.json", json.dumps(meta))
         package.write("pi/card_update.py", "__main__.py")
         package.write("pi/cups.py", "rules.py")
@@ -40,10 +47,15 @@ def build(host, dashboard, root=Path("/"), access=None):
     return output.getvalue()
 
 
-def identity():
-    pub = IDENTITY.with_suffix(".pub")
-    if not IDENTITY.exists() and not pub.exists():
-        IDENTITY.parent.mkdir(mode=0o700, exist_ok=True)
+def identity(path):
+    pub = Path(str(path) + ".pub")
+    if (
+        not path.exists()
+        and not pub.exists()
+        and not path.is_symlink()
+        and not pub.is_symlink()
+    ):
+        path.parent.mkdir(mode=0o700, exist_ok=True)
         subprocess.run(
             [
                 "ssh-keygen",
@@ -55,32 +67,33 @@ def identity():
                 "-C",
                 "m2026-admin",
                 "-f",
-                IDENTITY,
+                path,
             ],
             check=True,
         )
     if (
-        IDENTITY.is_symlink()
-        or not IDENTITY.is_file()
-        or IDENTITY.stat().st_uid != os.getuid()
-        or IDENTITY.stat().st_mode & 0o077
+        path.is_symlink()
+        or pub.is_symlink()
+        or not path.is_file()
+        or path.stat().st_uid != os.getuid()
+        or path.stat().st_mode & 0o077
     ):
         raise ValueError("Check printer SSH key ownership and permissions")
     key = public_key(pub.read_text())
-    derived = subprocess.check_output(["ssh-keygen", "-y", "-f", IDENTITY], text=True)
+    derived = subprocess.check_output(["ssh-keygen", "-y", "-f", path], text=True)
     if public_key(derived) != key:
         raise ValueError("Printer SSH key pair does not match")
     return key
 
 
-def ssh(hostname):
+def ssh(hostname, settings):
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,62}", hostname):
         raise ValueError("Expected the printer's local hostname")
     return [
         "ssh",
         "-4",
         "-i",
-        str(IDENTITY),
+        str(key_path(settings)),
         "-o",
         "IdentitiesOnly=yes",
         "-o",
@@ -95,19 +108,19 @@ def ssh(hostname):
         "KbdInteractiveAuthentication=no",
         "-o",
         "ConnectTimeout=8",
-        f"{USER}@{hostname}.local",
+        f"{username(settings.get('PRINTER_SSH_USER'))}@{hostname}.local",
     ]
 
 
-def send(data):
+def send(data, settings):
     with ZipFile(io.BytesIO(data)) as package:
         meta = json.loads(package.read("settings.json"))
         if "ssh" in meta or package.testzip():
             raise ValueError("Expected a complete update without account provisioning")
-    command = ssh(meta["hostname"])
+    command = ssh(meta["hostname"], settings)
     command[1:1] = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes"]
     signature = subprocess.check_output(
-        ["ssh-keygen", "-Y", "sign", "-f", IDENTITY, "-n", "m2026-update"],
+        ["ssh-keygen", "-Y", "sign", "-f", key_path(settings), "-n", "m2026-update"],
         input=data,
     )
     subprocess.run(
@@ -186,18 +199,28 @@ def on_mac(path, data):
 
 def main(args):
     if args == ["--public"]:
-        print(identity())
+        settings = read_settings()
+        print(
+            json.dumps(
+                {
+                    "user": username(settings.get("PRINTER_SSH_USER")),
+                    "cidr": network(settings.get("PRINTER_SSH_CIDR")),
+                    "key": identity(key_path(settings)),
+                }
+            )
+        )
     elif args == ["--send"]:
-        send(sys.stdin.buffer.read())
+        send(sys.stdin.buffer.read(), read_settings())
     elif args == ["--ssh"]:
-        hostname = os.environ.get("PRINTER_HOST", "lab-printer.local").removesuffix(".local")
-        os.execvp("ssh", ssh(hostname))
+        settings = read_settings()
+        hostname = client_host(settings).removesuffix(".local")
+        os.execvp("ssh", ssh(hostname, settings))
     elif args[:1] == ["--build"] and len(args) in (1, 2):
         from pi.config import parse
 
         hostname, _, _, dashboard = parse(sys.stdin.buffer.read(8193))
-        key = args[1] if len(args) == 2 else None
-        sys.stdout.buffer.write(build(hostname, dashboard, access=key))
+        access = json.loads(args[1]) if len(args) == 2 else None
+        sys.stdout.buffer.write(build(hostname, dashboard, access=access))
     elif len(args) == 2 and args[0] == "--stage":
         on_mac(Path(args[1]).absolute(), sys.stdin.buffer.read())
     else:

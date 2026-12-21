@@ -31,7 +31,7 @@ while [[ $# -gt 0 && $1 != --build ]]; do shift; done
 shift
 if [[ $# == 0 ]]; then
     echo update
-elif [[ $# == 1 && $1 == "ssh-ed25519 test" ]]; then
+elif [[ $# == 1 && $1 == '{"user":"printops","cidr":"172.20.50.0/24","key":"ssh-ed25519 test"}' ]]; then
     echo provision
 else
     exit 1
@@ -40,9 +40,10 @@ MOCK
     cat >python3 <<'MOCK'
 #!/bin/bash
 set -eu
+if [[ $1 == -m && $2 == scripts.environment && $3 == image ]]; then cat "$CONFIG"; exit; fi
 [[ $1 == -m && $2 == scripts.update_card ]]
 case "$3" in
-    --public) echo 'ssh-ed25519 test' ;;
+    --public) echo '{"user":"printops","cidr":"172.20.50.0/24","key":"ssh-ed25519 test"}' ;;
     --stage) [[ $# == 4 && $4 == "test card" ]]; echo "card $(cat)" ;;
     --send) [[ $# == 3 ]]; echo "live $(cat)" ;;
     *) exit 1 ;;

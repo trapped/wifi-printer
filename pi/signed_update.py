@@ -3,6 +3,7 @@
 
 import fcntl
 import os
+import pwd
 import subprocess
 import sys
 import tempfile
@@ -10,8 +11,10 @@ from pathlib import Path
 
 
 def main():
-    if len(sys.argv) != 1 or os.geteuid() != 0:
+    if len(sys.argv) != 1 or os.geteuid() != 0 or "SUDO_UID" not in os.environ:
         sys.exit("Run the installed updater through sudo without arguments")
+    # sudo supplies the caller's uid. The root-owned signers file pins its key.
+    signer = pwd.getpwuid(int(os.environ["SUDO_UID"])).pw_name
     os.umask(0o077)
     with (
         open("/run/m2026-update.lock", "w") as lock,
@@ -33,7 +36,7 @@ def main():
                 "-Y",
                 "verify",
                 "-I",
-                "printops",
+                signer,
                 "-f",
                 "/etc/ssh/m2026.signers",
                 "-n",

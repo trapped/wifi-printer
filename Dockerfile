@@ -33,7 +33,7 @@ RUN cargo build --release --locked --offline \
     && bash pi/install.sh \
     && python3 driver/ppd.py > /etc/cups/ppd/M2026.ppd \
     && cupstestppd /etc/cups/ppd/M2026.ppd \
-    && python3 pi/cups.py desk.example.test < /usr/share/cups/cupsd.conf.default > /etc/cups/cupsd.conf \
+    && python3 pi/cups.py < /usr/share/cups/cupsd.conf.default > /etc/cups/cupsd.conf \
     && install -m 600 pi/printers.conf /etc/cups/printers.conf \
     && cupsd -t
 

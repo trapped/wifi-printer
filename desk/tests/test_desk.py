@@ -15,7 +15,13 @@ from unittest.mock import patch
 from uuid import UUID
 from zipfile import ZipFile
 
-from desk import monitor, package, storage, web
+from desk import __main__ as cli
+from desk import airprint, monitor, package, storage, web
+
+DEPLOYMENT = {
+    "AIRPRINT_RELAY_IP": "172.20.50.1",
+    "AIRPRINT_PROFILE_ID": "test.example.desk.vpn",
+}
 
 NOW = 1797675367
 PDF = {
@@ -40,7 +46,7 @@ class ArchiveCase(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.path = self.root / "desk.sqlite"
-        self.archive = storage.Archive(self.path)
+        self.archive = storage.Archive(self.path, "Europe/Paris")
 
     def test_completion_updates_in_place_and_survives_queue_purge(self):
         uid = "urn:uuid:11111111-2222-3333-4444-555555555555"
@@ -201,7 +207,9 @@ class ArchiveCase(unittest.TestCase):
             sock = ctor.return_value.__enter__.return_value
             stream = sock.makefile.return_value.__enter__.return_value
             stream.readline.return_value = b"+ 2 0 lab-printer.local 172.20.50.40\n"
-            self.assertEqual(monitor.resolve("lab-printer.local:631"), "172.20.50.40:631")
+            self.assertEqual(
+                monitor.resolve("lab-printer.local:631"), "172.20.50.40:631"
+            )
             sock.sendall.assert_called_once_with(
                 b"RESOLVE-HOSTNAME-IPV4 lab-printer.local\n"
             )
@@ -229,7 +237,7 @@ class ArchiveCase(unittest.TestCase):
             self.assertIsNone(release.testzip())
 
     def test_profile_only_adds_one_airprint_destination(self):
-        profile = plistlib.loads((web.STATIC / web.PROFILE).read_bytes())
+        profile = plistlib.loads(airprint.profile(DEPLOYMENT).data)
         self.assertEqual(profile["PayloadType"], "Configuration")
         (payload,) = profile["PayloadContent"]
         self.assertEqual(payload["PayloadType"], "com.apple.airprint")
@@ -253,6 +261,79 @@ class ArchiveCase(unittest.TestCase):
             self.assertTrue(item["PayloadIdentifier"].startswith("test.example.desk."))
         self.assertNotEqual(UUID(profile["PayloadUUID"]), UUID(payload["PayloadUUID"]))
 
+    def test_profile_is_optional_stable_and_rejects_bad_settings(self):
+        self.assertIsNone(airprint.profile({}))
+        self.assertEqual(str(storage.Archive(self.root / "utc.sqlite").zone), "UTC")
+        for overrides in (
+            [
+                {"AIRPRINT_RELAY_IP": address}
+                for address in (
+                    "",
+                    "127.0.0.1",
+                    "localhost",
+                    "1.1.1.1",
+                    "::1",
+                    "169.254.1.2",
+                    "0.0.0.0",
+                    "172.20.50.1:631",
+                )
+            ]
+            + [
+                {"AIRPRINT_PROFILE_ID": item}
+                for item in ("", "x", "bad..id", "test.example\n<key>")
+            ]
+            + [
+                {"AIRPRINT_PAYLOAD_UUID": "bad"},
+                {"AIRPRINT_PAYLOAD_UUID": "bad", "AIRPRINT_PROFILE_UUID": "bad"},
+                {"AIRPRINT_PAYLOAD_UUID": "1" * 32, "AIRPRINT_PROFILE_UUID": "1" * 32},
+            ]
+        ):
+            with self.subTest(overrides), self.assertRaises(ValueError):
+                airprint.profile(DEPLOYMENT | overrides)
+
+        def ids(settings):
+            doc = plistlib.loads(airprint.profile(settings).data)
+            return (
+                UUID(doc["PayloadUUID"]),
+                UUID(doc["PayloadContent"][0]["PayloadUUID"]),
+            )
+
+        self.assertEqual(
+            ids(DEPLOYMENT), ids(dict(DEPLOYMENT, AIRPRINT_RELAY_IP="172.20.50.9"))
+        )
+        self.assertNotEqual(
+            ids(DEPLOYMENT),
+            ids(dict(DEPLOYMENT, AIRPRINT_PROFILE_ID="test.example.other")),
+        )
+        self.assertEqual(
+            ids(
+                dict(
+                    DEPLOYMENT,
+                    AIRPRINT_PROFILE_UUID="1" * 32,
+                    AIRPRINT_PAYLOAD_UUID="2" * 32,
+                )
+            ),
+            (UUID("1" * 32), UUID("2" * 32)),
+        )
+
+    def test_mac_import_requires_an_explicit_queue(self):
+        with (
+            patch.dict("os.environ", {}, clear=True),
+            patch("sys.argv", ["desk", "mac-jobs"]),
+            patch("sys.stderr", io.StringIO()),
+            patch("sys.stdout", io.StringIO()),
+            patch.object(cli.ipp, "jobs", return_value=[]) as jobs,
+        ):
+            with self.assertRaises(SystemExit):
+                cli.main()
+            jobs.assert_not_called()
+            with patch.dict("os.environ", MAC_PRINTER_QUEUE="Old_USB"):
+                cli.main()
+                jobs.assert_called_once_with("localhost:631", queue="/printers/Old_USB")
+                with patch("sys.argv", ["desk", "mac-jobs", "--queue", "Lab"]):
+                    cli.main()
+                    jobs.assert_called_with("localhost:631", queue="/printers/Lab")
+
     def test_http_and_csv(self):
         self.archive.save_jobs([dict(PDF, job_id=i + 1) for i in range(1001)])
         reader = monitor.Monitor(self.archive, "127.0.0.1")
@@ -272,7 +353,7 @@ class ArchiveCase(unittest.TestCase):
                 reply = client.getresponse()
                 self.assertEqual(reply.status, status)
                 self.assertIn("no-store", reply.getheader("Cache-Control"))
-                if path.startswith("/airprint.mobileconfig"):
+                if status == 200 and path.startswith("/airprint.mobileconfig"):
                     self.assertEqual(
                         reply.getheader("Content-Type"),
                         "application/x-apple-aspen-config",
@@ -286,12 +367,19 @@ class ArchiveCase(unittest.TestCase):
 
         for url in (*web.ROUTES, *("/" + name for name in web.ASSETS)):
             self.assertTrue(fetch(url))
+        fetch("/airprint.mobileconfig", 404)
+        self.assertIsNone(json.loads(fetch("/api/overview"))["airprint_relay"])
+        server.profile = airprint.profile(DEPLOYMENT)
+        self.assertEqual(
+            json.loads(fetch("/api/overview"))["airprint_relay"], server.profile.address
+        )
+        self.assertEqual(fetch("/airprint.mobileconfig", method="HEAD"), b"")
         self.assertEqual(
             fetch(
                 "/airprint.mobileconfig?host=example.org",
                 headers={"Host": "example.org"},
             ),
-            (web.STATIC / "airprint.mobileconfig").read_bytes(),
+            server.profile.data,
         )
         self.assertEqual(fetch("/", method="HEAD"), b"")
         self.assertEqual(json.loads(fetch("/api/overview"))["recent"]["total"], 1001)

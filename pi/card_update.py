@@ -68,7 +68,12 @@ def replacements(root, package, version, configure):
         "BrowseDNSSDSubTypes _print,_universal",
         "BrowseDNSSDSubTypes _cups,_print,_universal",
     )
-    if (cups / "cupsd.conf").read_text() not in (old, new):
+    current = (cups / "cupsd.conf").read_text()
+    # A signed update can change or remove the dashboard. Accept a previous
+    # hostname only if the entire policy matches what our generator emits.
+    page = re.search(r"^PrinterWebPage https://([a-z0-9.-]+)/$", current, re.MULTILINE)
+    previous = configure(stock, page[1] if page else None) + "\n"
+    if current not in (old, previous):
         raise ValueError("Unrecognized or customized CUPS configuration")
     queues = (cups / "printers.conf").read_bytes()
     if (

@@ -3,6 +3,7 @@
 set -euo pipefail
 tag=$1
 server=$(docker run --rm --platform linux/arm64 -d --hostname lab-printer "$tag" bash -ec '
+    python3 pi/cups.py desk.example.test </usr/share/cups/cupsd.conf.default >/etc/cups/cupsd.conf
     mkdir -p /run/dbus /run/m2026/public
     echo "{\"connected\":false}" >/run/m2026/public/status.json
     dbus-daemon --system --fork

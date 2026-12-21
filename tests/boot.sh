@@ -4,16 +4,23 @@ set -euo pipefail
 [[ -f /.dockerenv && $PWD == /work ]] || exit 1
 mkdir /output
 if [[ ${1:-} == --update ]]; then
-    # Recreate the card that predates the AirPrint fix. The only other
-    # difference in installed printer files is the generated PPD.
-    mkdir /legacy
-    tar -xf - -C /legacy
-    mv pi /current-pi
-    mv /legacy/pi pi
+    # Recreate the original CUPS files in this disposable container. Keep
+    # the stock Pi scheduler. No private Git history or physical image needed.
+    cp -a pi /current-pi
+    sed -i '/^put \/usr\/sbin\/cupsd /d' pi/image.sh
+    sed -i 's/^BrowseDNSSDSubTypes _print/BrowseDNSSDSubTypes _cups,_print/' pi/cups.py
+    sed -i '/^MakeModel /s/$/ - SPL3/' pi/printers.conf
     mv /etc/cups/ppd/M2026.ppd /current.ppd
-    python3 /legacy/driver/ppd.py > /etc/cups/ppd/M2026.ppd
+    sed -e 's/^\*Product: "(Samsung Xpress M2026)"/*Product: "(M2020 Series)"/' \
+        -e 's/^\*NickName: "Samsung Xpress M2026"/*NickName: "Samsung Xpress M2026 - SPL3"/' \
+        /current.ppd >/etc/cups/ppd/M2026.ppd
+    # Byte-for-byte checks against the pre-AirPrint queue and generated PPD.
+    sha256sum -c <<'CHECK'
+cfcb31a7f00b3462675b1edcf0e54782b4dd4f77a8256c0433c605dc00c3f88c  pi/printers.conf
+03cf0b708f9183ac9891f6b2c27046ece40bf8e0f2646c11adce8f93801a88e8  /etc/cups/ppd/M2026.ppd
+CHECK
     printf 'hostname: lab-printer\nwifi: {country: GB, ssid: TestPi, password: test-only-123}\nprinter: {sleep_minutes: 4}\n' | bash pi/image.sh
-    mv pi /legacy/pi
+    mv pi /legacy-pi
     mv /current-pi pi
     mv /current.ppd /etc/cups/ppd/M2026.ppd
 else
@@ -57,7 +64,8 @@ import sys
 from pathlib import Path
 from scripts.update_card import build, stage
 boot = Path(sys.argv[1])
-stage(boot, build("lab-printer", "desk.example.test", access=(boot / "test.pub").read_text()))
+access = {"user": "printops", "cidr": "172.20.50.0/24", "key": (boot / "test.pub").read_text()}
+stage(boot, build("lab-printer", "initial.example.test", access=access))
 (boot / "live.pyz").write_bytes(build("lab-printer", "desk.example.test"))
 PY
     )

@@ -34,7 +34,7 @@ nav.setAttribute("aria-current", "page");
 document.title = nav.textContent + " · Print Desk";
 $(tab).hidden = false;
 
-let zone = "Europe/Paris";
+let zone = "UTC";
 let period = "12m",
   latest,
   activeRequest,
@@ -400,6 +400,8 @@ function draw(d) {
   latest = d;
   zone = d.zone;
   show("zone", zone);
+  $("airprint").hidden = !d.airprint_relay;
+  show("relay-address", d.airprint_relay || "");
   drawStatus(d.connection);
   if (tab === "overview") {
     chart(d.stats);

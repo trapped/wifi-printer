@@ -8,8 +8,10 @@ from .web import ASSETS
 
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = (
+    "LICENSE",
     "desk/__init__.py",
     "desk/__main__.py",
+    "desk/airprint.py",
     "desk/storage.py",
     "desk/monitor.py",
     "desk/web.py",

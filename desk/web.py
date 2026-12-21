@@ -15,7 +15,6 @@ STATIC = files("desk") / "static"
 PROFILE = "airprint.mobileconfig"
 PROFILE_TYPE = "application/x-apple-aspen-config"
 ASSETS = (
-    PROFILE,
     "index.html",
     "desk.css",
     "desk.js",
@@ -67,9 +66,10 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, address, monitor):
+    def __init__(self, address, monitor, profile=None):
         self.monitor = monitor
         self.archive = monitor.archive
+        self.profile = profile
         super().__init__(address, Handler)
 
 
@@ -138,6 +138,9 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "connection": view,
                     "zone": str(archive.zone),
+                    "airprint_relay": self.server.profile.address
+                    if self.server.profile
+                    else None,
                     "stats": archive.stats(
                         params.get("period", "7d"), int(time.time())
                     ),
@@ -151,11 +154,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, archive.jobs(params))
         elif path == "/api/jobs.csv":
             self.send(200, export(archive, params), "text/csv", True)
+        elif path == "/" + PROFILE and self.server.profile:
+            # Only the startup configuration chooses the destination.
+            self.send(200, self.server.profile.data, PROFILE_TYPE)
         elif path in ROUTES or path in ("/" + f for f in ASSETS):
             name = "index.html" if path in ROUTES else path[1:]
-            # Safari recognizes a profile by its media type. Always use the
-            # packaged file, independent of the Host header or query string.
-            mime = PROFILE_TYPE if name == PROFILE else mimetypes.guess_type(name)[0]
+            mime = mimetypes.guess_type(name)[0]
             self.send(
                 200, (STATIC / name).read_bytes(), mime or "application/octet-stream"
             )

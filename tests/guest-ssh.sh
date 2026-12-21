@@ -38,7 +38,9 @@ Path("/root/valid").write_bytes(packet)
 Path("/root/damaged").write_bytes(packet + b"bad")
 PY
 deny "${login[@]}" sudo -n /usr/local/sbin/m2026-update </root/damaged
+grep -Fxq 'ServerAlias initial.example.test' /etc/cups/cupsd.conf
 "${login[@]}" sudo -n /usr/local/sbin/m2026-update </root/valid
+grep -Fxq 'ServerAlias desk.example.test' /etc/cups/cupsd.conf
 lpstat -a M2026 | grep '^M2026 accepting '
 sha256sum -c /root/baseline
 ipptool -tv ipp://localhost:631/printers/M2026 get-printer-attributes.test >/tmp/info

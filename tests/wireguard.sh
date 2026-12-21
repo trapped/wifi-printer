@@ -6,19 +6,27 @@ set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
 
-profile=desk/static/airprint.mobileconfig
-curl -qfsS --max-time 10 --noproxy '*' https://desk.example.test/airprint.mobileconfig |
-    cmp - "$profile"
-target=$(python3 - "$profile" <<'PY'
-import plistlib, sys
+dashboard=$(python3 -m scripts.environment dashboard)
+target=$(python3 -m scripts.environment relay)
+if [[ -z $target ]]; then
+    echo "Set AIRPRINT_RELAY_IP to the expected VPN relay address first." >&2
+    exit 2
+fi
+profile=$(mktemp)
+trap 'rm -f "$profile"' EXIT
+curl -qfsS --max-time 10 --noproxy '*' --max-filesize 32768 \
+    "https://$dashboard/airprint.mobileconfig" -o "$profile"
+python3 - "$profile" "$target" <<'PY'
+import ipaddress, plistlib, sys
 with open(sys.argv[1], "rb") as f:
-    payload, = plistlib.load(f)["PayloadContent"]
+    doc = plistlib.load(f)
+payload, = doc["PayloadContent"]
 printer, = payload["AirPrint"]
-if payload["PayloadType"] != "com.apple.airprint" or printer["ResourcePath"] != "printers/M2026":
+expected = {"IPAddress": str(ipaddress.IPv4Address(sys.argv[2])), "ResourcePath": "printers/M2026"}
+if (doc["PayloadType"] != "Configuration" or payload["PayloadType"] != "com.apple.airprint"
+        or printer != expected):
     raise SystemExit("Unexpected AirPrint destination")
-print(printer["IPAddress"])
 PY
-)
 
 uuid=
 for host in "$target" "$@"; do

@@ -2,7 +2,7 @@
 # Print even backs in reverse first, then odd fronts in order. With an odd
 # page count the final front lands on the next fresh sheet in the tray.
 set -euo pipefail
-server=${PRINTER_HOST:-lab-printer.local}
+server=${PRINTER_HOST:-m2026.local}
 if [[ $# != 1 || ! -f $1 ]]; then
     echo 'Usage: ./printer duplex document.pdf' >&2
     exit 1

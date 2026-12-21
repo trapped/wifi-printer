@@ -3,8 +3,9 @@
 # asks the server about a format without submitting a document.
 set -euo pipefail
 export LC_ALL=C
-host=${1:-lab-printer}
-dashboard=${2:-desk.example.test}
+cd "$(dirname "$0")/.."
+host=${1:-$(python3 -m scripts.environment hostname)}
+dashboard=${2:-$(python3 -m scripts.environment dashboard)}
 [[ $host =~ ^[a-zA-Z0-9][a-zA-Z0-9-]*$ && $dashboard =~ ^[a-zA-Z0-9.-]+$ ]] || exit 2
 target="$host.local:631/printers/M2026"
 page="https://$dashboard/"

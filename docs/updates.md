@@ -1,10 +1,11 @@
 # Updating AirPrint on the existing card
 
-The image at `6f32dfb` masks both SSH units, and its default account has no login shell. A working print queue cannot run system updates. Moving the microSD to the Mac once lets the Pi install the new CUPS scheduler, configuration and M2026 description while keeping its Wi-Fi, machine ID, queue UUID, printer settings and expanded filesystem.
+The original image before the AirPrint fix masks both SSH units, and its default account has no login shell. A working print queue cannot run system updates. Moving the microSD to the Mac once lets the Pi install the new CUPS scheduler, configuration and M2026 description while keeping its Wi-Fi, machine ID, queue UUID, printer settings and expanded filesystem.
 
 ## One-time setup
 
-1. Use the Mac with Python 3.11 or newer, Docker and this printer’s private `config.yaml`. Set `dashboard_host: desk.example.test` for Print Desk. Confirm the printer queue is empty. Disconnect power before removing the card and insert it in the Mac.
+1. Use a Mac with Python 3.11 or newer and Docker. Set `PRINTER_HOSTNAME` in your private [`.env`](../.env.example) to the existing Pi hostname. Set `DASHBOARD_HOST` to your private HTTPS dashboard hostname if applicable. An explicit `CONFIG=path/to/config.yaml` selects YAML for the image settings. For SSH, set the three options below before provisioning. Wait for the queue to empty, disconnect power, remove the card and insert it in the Mac.
+
 2. Check the existing card with `./printer disks`. Use the actual path to its mounted `bootfs` volume. Choose one command.
 
    | Goal | Command |
@@ -12,7 +13,7 @@ The image at `6f32dfb` masks both SSH units, and its default account has no logi
    | Apply AirPrint and provision this Mac for later updates | `./printer update-card /Volumes/bootfs --enable-ssh` |
    | Apply AirPrint and leave SSH disabled | `./printer update-card /Volumes/bootfs` |
 
-3. Wait for verification and ejection. Reinsert the card before powering the Pi. Keep power connected while it runs the update and reboots. Check discovery and print formats with `bash tests/airprint.sh lab-printer desk.example.test`. With WireGuard connected on the Mac, `bash tests/wireguard.sh lab-printer.local desk.example.test` compares the VPN and Wi-Fi queues. Both checks use no paper.
+3. Wait for verification and ejection. Reinsert the card before powering the Pi. Keep power connected while it applies the update and reboots. With a dashboard configured, run `bash tests/airprint.sh`. Set `AIRPRINT_RELAY_IP` to the expected relay address and connect to WireGuard for `bash tests/wireguard.sh`. Append the Pi's local hostname and dashboard name to compare both routes with the relay. These checks use no paper.
 
 The Mac writes the update package and a copy of the original kernel command line to the first partition. It appends a [systemd one-time boot command](https://manpages.debian.org/trixie/systemd/systemd-run-generator.8.en.html) last. The installer restores the original boot options before touching CUPS. It checks the Pi's hostname, CUPS package version, queue and original settings. The original CUPS files are backed up in `/var/backups/m2026-airprint`. If scheduler validation fails, the installer restores them. A successful update removes the package and reboots into normal printing.
 
@@ -20,10 +21,20 @@ If staging is interrupted, check the card before booting. If `cmdline.txt` still
 
 ## Optional SSH access
 
-This deployment uses a dedicated Ed25519 key at `~/.ssh/id_ed25519_m2026`. The Mac creates it with private file permissions and no passphrase for unattended updates. Protect this file like an administrator credential. Only its public key enters the package. The Pi generates its own SSH host keys. The login is `printops@lab-printer.local` and is limited to the home IPv4 subnet `172.20.50.0/24`. The [OpenSSH policy](../pi/ssh_access.py) disables password and keyboard-interactive authentication, root login and forwarding. The original `pi` account and socket activation stay disabled. The VPN print relay forwards only IPP to the Pi Zero.
+Add the following to the Mac's private `.env`. Choose a new Linux username, your administration network and a dedicated key file. The values below are examples.
+
+```dotenv
+PRINTER_SSH_USER=printops
+PRINTER_SSH_CIDR=172.20.50.0/24
+PRINTER_SSH_KEY=~/.ssh/id_ed25519_m2026
+```
+
+The source must be a canonical private IPv4 subnet or a single address ending in `/32`. A smaller range limits who can even try the key. If you previously provisioned SSH, use the existing username and private key path. Editing these fields locally does not change installed SSH policy. Only the physical `--enable-ssh` step provisions an account, and the installer refuses to overwrite an existing account.
+
+If the pair is absent, the Mac creates a dedicated Ed25519 key at the configured path with private permissions and no passphrase. Protect it like an administrator credential. Only the public key, source range and username enter the SSH provisioning package. The Pi generates its own SSH host keys. The [OpenSSH policy](../pi/ssh_access.py) disables passwords, keyboard-interactive authentication, root login and forwarding. The original `pi` account and socket activation stay disabled. The VPN print relay forwards only IPP to the Pi Zero.
 
 Use `./printer ssh` on home Wi-Fi. Verify the host key on first connection. If the hostname differs, set `PRINTER_HOST=other.local`. Investigate changed host keys before continuing.
 
 From the same Mac, run `./printer update` with an empty queue. It uses the hostname from the local configuration, requires a known SSH host key, and signs the update with [OpenSSH](https://man.openbsd.org/ssh-keygen) under the `m2026-update` namespace. The account has one sudo command. The root-owned receiver checks the signature and size before running the release. Anyone who controls the signing key can authorize code running as root. The live installer temporarily stops accepting new jobs and declines updates with pending work. It restores printing on exit.
 
-This release updates only the printing components listed above. Changes to Wi-Fi credentials, printer power settings, OS packages and USB or Rust binaries require a separate release or image. Keep the key and port 22 private. A clean reflash resets SSH provisioning and host keys.
+To change the optional printer page and IPP alias, edit or remove `DASHBOARD_HOST` and run `./printer update`. The updater accepts only a complete, unmodified CUPS policy generated by this project. Changes to Wi-Fi credentials, printer power settings, OS packages and USB or Rust binaries require a separate release or image. Keep the key and port 22 private. A clean reflash resets SSH provisioning and host keys.

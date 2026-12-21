@@ -9,6 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
+from desk.airprint import profile
 from desk.monitor import Monitor
 from desk.storage import Archive, clean_device
 from desk.web import Server
@@ -82,6 +83,7 @@ def exercise(page, base):
     expect(el("#parts progress")).to_have_count(1)
     expect(el("#device-status")).to_have_text("Sleeping")
     expect(el("#airprint a")).to_have_attribute("href", "/airprint.mobileconfig")
+    expect(el("#airprint")).to_be_visible()
     expect(el("#airprint")).to_contain_text("172.20.50.1")
     expect(el("#device img")).to_have_count(0)  # injected markup must stay text
     for route in ["/device", "/jobs", "/"]:
@@ -100,7 +102,7 @@ def exercise(page, base):
 
 def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
-        archive = Archive(Path(tmp) / "test.sqlite")
+        archive = Archive(Path(tmp) / "test.sqlite", "Europe/Paris")
         now = int(time.time())
         job = {
             "job_id": 1,
@@ -148,7 +150,13 @@ def main():
             contact="online",
             queue_online=True,
         )
-        with Server(("127.0.0.1", 0), reader) as server:
+        relay = profile(
+            {
+                "AIRPRINT_RELAY_IP": "172.20.50.1",
+                "AIRPRINT_PROFILE_ID": "test.example.desk",
+            }
+        )
+        with Server(("127.0.0.1", 0), reader, relay) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -159,6 +167,12 @@ def main():
                     )
                     exercise(page, f"http://127.0.0.1:{server.server_port}")
                     page.close()
+                server.profile = None
+                page = browser.new_page()
+                page.goto(f"http://127.0.0.1:{server.server_port}/device")
+                expect(page.locator("#zone")).to_have_text("Europe/Paris")
+                expect(page.locator("#airprint")).to_be_hidden()
+                page.close()
                 browser.close()
             finally:
                 server.shutdown()

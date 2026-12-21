@@ -77,6 +77,7 @@ for dir in /usr/lib/m2026 /usr/lib/m2026/driver; do
     debugfs -w -R "set_inode_field $dir mode 040755" root
 done
 for src in /usr/lib/m2026/driver/*.py; do put "$src" "$src" 644; done
+put /work/LICENSE /usr/lib/m2026/LICENSE 644
 put /work/pi/m2026.service /etc/systemd/system/m2026.service 644
 put /work/pi/status.html /usr/share/cups/doc-root/m2026.html 644
 link=/etc/systemd/system/multi-user.target.wants/m2026.service

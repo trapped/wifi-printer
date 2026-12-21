@@ -37,7 +37,7 @@ def parse(raw):
         "panel_events",
     }:
         raise ValueError("Check settings against config.example.yaml")
-    host = config.get("hostname", "lab-printer")
+    host = config.get("hostname", "m2026")
     if (
         not isinstance(host, str)
         or not re.fullmatch(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", host)

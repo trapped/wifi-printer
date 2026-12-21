@@ -18,6 +18,8 @@ PUB = (
     "ssh-ed25519 "
     + base64.b64encode(b"\0\0\0\x0bssh-ed25519\0\0\0 " + bytes(range(32))).decode()
 )
+ACCESS = {"user": "printops", "cidr": "172.20.50.0/24", "key": PUB}
+SETTINGS = {"PRINTER_SSH_USER": "printops", "PRINTER_SSH_KEY": "/test/key.with.dots"}
 
 
 class CardUpdate(unittest.TestCase):
@@ -82,7 +84,14 @@ class CardUpdate(unittest.TestCase):
         with ZipFile(io.BytesIO(self.data)) as package:
             self.assertEqual(
                 set(package.namelist()),
-                {"settings.json", "__main__.py", "rules.py", "cupsd", "M2026.ppd"},
+                {
+                    "settings.json",
+                    "__main__.py",
+                    "rules.py",
+                    "cupsd",
+                    "M2026.ppd",
+                    "LICENSE",
+                },
             )
             self.assertEqual(
                 set(json.loads(package.read("settings.json"))),
@@ -90,9 +99,11 @@ class CardUpdate(unittest.TestCase):
             )
 
     def test_explicit_access_only_embeds_one_public_key(self):
-        data = host.build("lab-printer", None, self.root, PUB + " private-comment\n")
+        data = host.build(
+            "lab-printer", None, self.root, dict(ACCESS, key=PUB + " private-comment\n")
+        )
         with ZipFile(io.BytesIO(data)) as package:
-            self.assertEqual(json.loads(package.read("settings.json"))["ssh"], PUB)
+            self.assertEqual(json.loads(package.read("settings.json"))["ssh"], ACCESS)
             self.assertNotIn(b"private-comment", package.read("settings.json"))
             self.assertIn("signed_update.py", package.namelist())
         for value in (
@@ -105,6 +116,43 @@ class CardUpdate(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 ssh_access.public_key(value)
+
+    def test_ssh_scope_and_account_validation(self):
+        for key, values in {
+            "user": (
+                None,
+                "root",
+                "-any",
+                "login\nPermitRootLogin yes",
+                "*",
+                "user@host",
+            ),
+            "cidr": (
+                None,
+                "",
+                "*",
+                "0.0.0.0/0",
+                "127.0.0.0/8",
+                "224.0.0.1/32",
+                "8.8.8.8/32",
+                "172.20.50.1/24",
+                "172.20.50.0/24,any",
+                "::/0",
+            ),
+        }.items():
+            for value in values:
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    host.build("lab-printer", None, self.root, {**ACCESS, key: value})
+        with self.assertRaises(ValueError):
+            ssh_access.policy(dict(ACCESS, extra=True))
+        scope = ssh_access.network("172.20.50.11/32")
+        self.assertIn(
+            "AllowUsers printops@" + scope, ssh_access.config("printops", scope)
+        )
+        with self.assertRaises(ValueError):
+            host.ssh("lab-printer", {})
+        with self.assertRaises(ValueError):
+            host.key_path({"PRINTER_SSH_KEY": "relative.key"})
 
     def test_preserve_runtime_queue_and_refuse_custom_configs(self):
         def configure(stock, dashboard=None):
@@ -122,6 +170,39 @@ class CardUpdate(unittest.TestCase):
             (self.root / "etc/cups/cupsd.conf").write_text("custom")
             with self.assertRaises(ValueError):
                 update.replacements(self.root, package, "2.4.10", configure)
+
+    def test_change_dashboard_only_on_an_intact_generated_policy(self):
+        from pi.cups import configure
+
+        stock = """Browsing No
+WebInterface No
+Listen localhost:631
+IdleExitTimeout 60
+MaxLogSize 0
+<Location />
+  Order allow,deny
+</Location>
+"""
+        (self.root / "usr/share/cups/cupsd.conf.default").write_text(stock)
+        path = self.root / "etc/cups/cupsd.conf"
+        for before, after in (
+            (None, "desk.example.test"),
+            ("desk.example.test", "other.example.test"),
+            ("other.example.test", None),
+            (None, None),
+        ):
+            data = host.build("lab-printer", after, self.root)
+            current = configure(stock, before) + "\n"
+            path.write_text(current)
+            with (
+                self.subTest(before=before, after=after),
+                ZipFile(io.BytesIO(data)) as package,
+            ):
+                files = update.replacements(self.root, package, "2.4.10", configure)
+                self.assertEqual(files[path], (configure(stock, after) + "\n").encode())
+                path.write_text(current + "ServerAlias malicious.test\n")
+                with self.assertRaises(ValueError):
+                    update.replacements(self.root, package, "2.4.10", configure)
 
     def test_failed_validation_restores_both_files_and_modes(self):
         targets = {
@@ -149,10 +230,12 @@ class CardUpdate(unittest.TestCase):
             patch("subprocess.check_output", return_value=b"sig") as sign,
             patch("subprocess.run") as send,
         ):
-            host.send(self.data)
+            host.send(self.data, SETTINGS)
+            self.assertIn(Path(SETTINGS["PRINTER_SSH_KEY"]), sign.call_args.args[0])
             self.assertEqual(sign.call_args.kwargs["input"], self.data)
             self.assertIn("m2026-update", sign.call_args.args[0])
             cmd = send.call_args.args[0]
+            self.assertIn(SETTINGS["PRINTER_SSH_KEY"], cmd)
             for setting in (
                 "StrictHostKeyChecking=yes",
                 "IdentitiesOnly=yes",
@@ -170,7 +253,7 @@ class CardUpdate(unittest.TestCase):
                 send.call_args.kwargs["input"], b"\0\0\0\x03sig" + self.data
             )
             with self.assertRaises(ValueError):
-                host.send(host.build("lab-printer", None, self.root, PUB))
+                host.send(host.build("lab-printer", None, self.root, ACCESS), SETTINGS)
             sign.assert_called_once()
             send.assert_called_once()
 

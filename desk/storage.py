@@ -203,7 +203,7 @@ def periods(period, now, zone):
 
 
 class Archive:
-    def __init__(self, path, timezone="Europe/Paris"):
+    def __init__(self, path, timezone="UTC"):
         self.path = path
         self.zone = ZoneInfo(timezone)
         with self.open() as db:

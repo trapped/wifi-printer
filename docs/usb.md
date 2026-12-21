@@ -2,7 +2,7 @@
 
 ## What the printer can tell you
 
-Run `./printer inspect` with the cable attached to the Mac or `./printer inspect --host lab-printer.local` once the Pi is in place. Add `--json` for programs. The Pi dashboard at [lab-printer.local:631/m2026.html](http://lab-printer.local:631/m2026.html) uses the same readings. For a different hostname, substitute it in the URL and commands.
+Run `./printer inspect` with the cable attached to the Mac or `./printer inspect --host m2026.local` once the Pi is in place. Add `--json` for programs. The Pi dashboard at [m2026.local:631/m2026.html](http://m2026.local:631/m2026.html) uses the same readings. For a different hostname, substitute it in the URL and commands.
 
 | Readout | What it means |
 | --- | --- |
@@ -32,14 +32,16 @@ For repeated spots, measure several intervals between identical marks along the 
 
 ## Home server
 
-Use TCP 631 on a trusted LAN. CUPS serves both the queue at `ipp://lab-printer.local:631/printers/M2026` and the read-only status at `http://lab-printer.local:631/m2026/status.json`. The latter works without installing CUPS or this repository on the client. A simple check using Python's standard library follows.
+Use TCP 631 on a trusted LAN. CUPS serves both the queue at `ipp://m2026.local:631/printers/M2026` and the read-only status at `http://m2026.local:631/m2026/status.json`. The latter works without installing CUPS or this repository on the client. A simple check using Python's standard library follows.
 
 ```python
 import json
+import os
 from email.utils import parsedate_to_datetime
 from urllib.request import urlopen
 
-with urlopen("http://lab-printer.local:631/m2026/status.json", timeout=5) as response:
+host = os.environ.get("PRINTER_HOST", "m2026.local")
+with urlopen(f"http://{host}/m2026/status.json", timeout=5) as response:
     reading = json.load(response)
     now = parsedate_to_datetime(response.headers["Date"]).timestamp()
 
@@ -55,9 +57,10 @@ if usage:
 For submissions, the standalone [Python client](../driver/ipp.py) implements IPP Print-Job and Get-Job-Attributes using [RFC 8010](https://www.rfc-editor.org/rfc/rfc8010.html) and [RFC 8011](https://www.rfc-editor.org/rfc/rfc8011.html). Import it from the project or place just `ipp.py` next to your script and use `import ipp`.
 
 ```python
+import os
 from driver import ipp
 
-host = "lab-printer.local"
+host = os.environ.get("PRINTER_HOST", "m2026.local")
 receipt = ipp.print_pdf(host, "document.pdf", quality="normal", copies=1)
 print(ipp.job(host, receipt["job_id"]))
 ```
@@ -123,6 +126,6 @@ On the tested M2026 a physical power cycle restored all diagnostic reads. A full
 
 1. Check the queue for pending or active jobs. A lost reply can leave the outcome of an earlier request uncertain.
 2. With the queue idle, turn the printer off and back on. Leave the USB cable attached.
-3. Run `./printer inspect --json` when the printer is ready or sleeping. Check for `settings`, `hardware` and `usage` with no `diagnostics_timeout` or `unavailable`. On the Pi, allow time for the monitor to refresh before checking with `--host lab-printer.local`.
+3. Run `./printer inspect --json` when the printer is ready or sleeping. Check for `settings`, `hardware` and `usage` with no `diagnostics_timeout` or `unavailable`. On the Pi, allow time for the monitor to refresh before checking with `--host m2026.local`.
 
 These checks use no paper. They verify the USB data path without testing the physical print mechanism.
