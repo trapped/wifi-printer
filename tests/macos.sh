@@ -14,6 +14,46 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
+# Exercise the command's actual /bin/bash shebang, including macOS Bash 3.2.
+# Only the wrapper runs. No real key, config, Docker build, card or SSH session.
+(
+    cp printer "$tmp/"
+    cd "$tmp"
+    export PATH="$PWD:/usr/bin:/bin" CONFIG="$PWD/test.yaml"
+    : >"$CONFIG"
+    mkdir 'test card'
+    cat >docker <<'MOCK'
+#!/bin/bash
+set -eu
+[[ $1 == build ]] && exit 0
+while [[ $# -gt 0 && $1 != --build ]]; do shift; done
+[[ $1 == --build ]]
+shift
+if [[ $# == 0 ]]; then
+    echo update
+elif [[ $# == 1 && $1 == "ssh-ed25519 test" ]]; then
+    echo provision
+else
+    exit 1
+fi
+MOCK
+    cat >python3 <<'MOCK'
+#!/bin/bash
+set -eu
+[[ $1 == -m && $2 == scripts.update_card ]]
+case "$3" in
+    --public) echo 'ssh-ed25519 test' ;;
+    --stage) [[ $# == 4 && $4 == "test card" ]]; echo "card $(cat)" ;;
+    --send) [[ $# == 3 ]]; echo "live $(cat)" ;;
+    *) exit 1 ;;
+esac
+MOCK
+    chmod +x docker python3
+    [[ $(./printer update) == 'live update' ]]
+    [[ $(./printer update-card 'test card') == 'card update' ]]
+    [[ $(./printer update-card 'test card' --enable-ssh) == 'card provision' ]]
+    echo 'macOS update commands passed with and without SSH provisioning.'
+)
 if xcrun --find swiftc >/dev/null 2>&1; then
     swiftc scripts/alignment/Hubs.swift tests/AlignmentTests.swift -o "$tmp/hub-tests"
     "$tmp/hub-tests"

@@ -73,7 +73,8 @@ case "${1:-help}" in
     image) build; image ;;
     ssh) exec python3 -m scripts.update_card --ssh ;;
     update|update-card)
-        access=()
+        # macOS Bash 3.2 treats an empty array as unset under nounset.
+        package_args=(--build)
         if [[ $1 == update-card ]]; then
             if [[ $# != 2 ]] && [[ $# != 3 || $3 != --enable-ssh ]]; then
                 echo 'Usage: ./printer update-card /Volumes/bootfs [--enable-ssh]' >&2; exit 1
@@ -81,7 +82,7 @@ case "${1:-help}" in
             [[ $OSTYPE == darwin* && -d $2 ]] || { echo 'Mount bootfs on the Mac first.' >&2; exit 1; }
             if [[ ${3:-} == --enable-ssh ]]; then
                 key=$(python3 -m scripts.update_card --public)
-                access=("$key")
+                package_args+=("$key")
             fi
             operation=(--stage "$2")
         else
@@ -89,7 +90,7 @@ case "${1:-help}" in
             operation=(--send)
         fi
         build
-        run --network none -i "$tag" python3 -m scripts.update_card --build "${access[@]}" <"$config" |
+        run --network none -i "$tag" python3 -m scripts.update_card "${package_args[@]}" <"$config" |
             python3 -m scripts.update_card "${operation[@]}" ;;
     flash)
         if [[ $# != 2 ]] && [[ $# != 3 || $3 != --mac-dialog || $OSTYPE != darwin* ]]; then

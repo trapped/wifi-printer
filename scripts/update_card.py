@@ -9,7 +9,7 @@ import subprocess
 import sys
 from contextlib import chdir
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from pi.card_update import HOOK, ORIGINAL, PACKAGE, atomic_write
 from pi.ssh_access import INSTALLER, USER, public_key
@@ -207,5 +207,5 @@ def main(args):
 if __name__ == "__main__":
     try:
         main(sys.argv[1:])
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, OSError, subprocess.CalledProcessError, BadZipFile) as error:
         sys.exit(f"Update stopped — {error}")
